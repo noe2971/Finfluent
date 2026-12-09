@@ -10,6 +10,7 @@ import { useSession } from "../lib/session";
 import { useRewards } from "../lib/rewards";
 import { LESSONS, LEVELS, LEVEL_INFO, cleanCompleted, lessonBySlug } from "../lib/lessons";
 import { LESSON_CONTENT } from "../lib/lessonContent";
+import { termsIn } from "../lib/glossary";
 import { QUIZ_PASS, XP, quizScores as profileQuizScores } from "../lib/progress";
 import { usePageMeta } from "../lib/meta";
 import { saveVisitorLessons, saveVisitorQuizScore, visitorLessons, visitorQuizScores } from "../lib/visitor";
@@ -280,6 +281,11 @@ export function LessonPage() {
     path: `/learn/${slug}`,
   });
 
+  const words = useMemo(() => {
+    if (!lesson || !content) return [];
+    return termsIn([lesson.title, lesson.description, ...content.ideas.flatMap((i) => [i.title, i.body])].join(" "));
+  }, [lesson, content]);
+
   const siblings = useMemo(() => {
     if (!lesson) return {};
     return { prev: LESSONS[lesson.id - 1] ?? null, next: LESSONS[lesson.id + 1] ?? null };
@@ -385,6 +391,19 @@ export function LessonPage() {
               ))}
             </ul>
           </section>
+
+          {words.length > 0 && (
+            <section aria-labelledby="words" className="mt-6 flex flex-wrap items-center gap-2">
+              <h2 id="words" className="mr-1 font-sans text-[15px] font-semibold tracking-normal text-ink-600">
+                Words in this lesson
+              </h2>
+              {words.map((w) => (
+                <Link key={w.slug} to={`/glossary#${w.slug}`} title={w.definition} className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[14px] font-medium text-ink-700 hover:border-ink hover:text-ink">
+                  {w.term}
+                </Link>
+              ))}
+            </section>
+          )}
 
           <section aria-labelledby="quiz" className="mt-10">
             <div className="flex items-end justify-between gap-4">

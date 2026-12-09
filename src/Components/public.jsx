@@ -10,11 +10,14 @@ import { cx } from "../ui";
 import { TOOLS } from "../lib/tools";
 import { LESSONS } from "../lib/lessons";
 
+const FOOTER_TOOLS = ["sip-calculator", "income-tax-calculator", "emi-calculator", "fd-calculator", "ppf-calculator", "debt-payoff-calculator", "retirement-calculator", "budget-planner"];
+
 const NAV = [
   { to: "/learn", label: "Lessons" },
   { to: "/tools", label: "Calculators" },
+  { to: "/scams", label: "Spot the scam" },
+  { to: "/glossary", label: "Glossary" },
   { to: "/personality", label: "Money personality" },
-  { to: "/#story", label: "Our story" },
 ];
 
 /** The site header. `tone="dark"` floats it over the landing page's hero. */
@@ -111,13 +114,18 @@ export function SiteFooter() {
         <div>
           <p className={heading}>Calculators</p>
           <ul className="space-y-2">
-            {TOOLS.map((t) => (
+            {FOOTER_TOOLS.map((slug) => TOOLS.find((t) => t.slug === slug)).filter(Boolean).map((t) => (
               <li key={t.slug}>
                 <Link to={`/tools/${t.slug}`} className={item}>
                   {t.name}
                 </Link>
               </li>
             ))}
+            <li>
+              <Link to="/tools" className={cx(item, "font-semibold text-paper")}>
+                All {TOOLS.length} calculators
+              </Link>
+            </li>
           </ul>
         </div>
         <div>
@@ -143,6 +151,16 @@ export function SiteFooter() {
             <li>
               <Link to="/personality" className={item}>
                 Money personality quiz
+              </Link>
+            </li>
+            <li>
+              <Link to="/scams" className={item}>
+                Spot the scam
+              </Link>
+            </li>
+            <li>
+              <Link to="/glossary" className={item}>
+                Money glossary
               </Link>
             </li>
             <li>

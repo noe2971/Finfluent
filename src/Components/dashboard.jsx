@@ -15,6 +15,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  Scale,
   Sparkles,
   TrendingUp,
   Wallet,
@@ -381,6 +382,55 @@ function GoalsPanel({ profile, currency }) {
   );
 }
 
+function NetWorthPanel({ profile, currency }) {
+  const history = Array.isArray(profile.netWorth?.history) ? [...profile.netWorth.history].sort((a, b) => String(a.month).localeCompare(String(b.month))) : [];
+  const last = history[history.length - 1];
+  const prev = history[history.length - 2];
+  const net = last ? toNumber(last.own) - toNumber(last.owe) : null;
+  const change = last && prev ? net - (toNumber(prev.own) - toNumber(prev.owe)) : null;
+  const monthLabel = (ym) => {
+    const [y, m] = String(ym).split("-").map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long" });
+  };
+  return (
+    <Panel className="flex flex-col p-6">
+      <PanelTitle
+        title="Net worth"
+        action={
+          <Link to="/net-worth" className="btn btn-ghost btn-sm">
+            {last ? "Update" : "Open"} <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        }
+      />
+      {net == null ? (
+        <div className="flex flex-1 flex-col items-start justify-center py-4">
+          <Scale className="h-8 w-8 text-ink-300" aria-hidden="true" />
+          <p className="mt-3 text-[15px] text-ink-600">Add up what you own and what you owe. One number that shows real progress, month by month.</p>
+          <Link to="/net-worth" className="btn btn-secondary btn-sm mt-4">
+            Work out yours
+          </Link>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <p className="text-[14px] text-ink-500">As of {monthLabel(last.month)}</p>
+          <p className={cx("numeral mt-1 text-[32px]", net < 0 && "text-rose")}>
+            {net < 0 ? "−" : ""}
+            {formatMoney(Math.abs(Math.round(net)), currency)}
+          </p>
+          {change != null ? (
+            <p className={cx("figures mt-1 text-[15px] font-semibold", change >= 0 ? "text-note" : "text-rose")}>
+              {change >= 0 ? "+" : "−"}
+              {formatMoney(Math.abs(Math.round(change)), currency)} <span className="font-normal text-ink-500">since {monthLabel(prev.month)}</span>
+            </p>
+          ) : (
+            <p className="mt-1 text-[14.5px] text-ink-500">Update it next month to see the trend.</p>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 function PracticePanel({ profile }) {
   const p = profile.practice?.market ? profile.practice : null;
   const currency = p?.market === "IN" ? "INR" : "USD";
@@ -559,7 +609,7 @@ function RecentPanel({ expenses, currency }) {
   const recent = [...expenses]
     .map((e, i) => ({ ...e, i, when: parseDate(e.date)?.getTime() ?? 0 }))
     .sort((a, b) => b.when - a.when || b.i - a.i)
-    .slice(0, 5);
+    .slice(0, 4);
   return (
     <Panel className="p-6">
       <PanelTitle title="Recent spending" />
@@ -684,8 +734,9 @@ export default function Dashboard() {
         <RecentPanel expenses={expenses} currency={currency} />
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-6 grid gap-6 md:grid-cols-2 2xl:grid-cols-4">
         <GoalsPanel profile={profile} currency={currency} />
+        <NetWorthPanel profile={profile} currency={currency} />
         <PracticePanel profile={profile} />
         <LearningPanel profile={profile} />
       </div>

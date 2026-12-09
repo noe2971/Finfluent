@@ -30,6 +30,9 @@ const Personality = lazy(() => import("./Components/personality"));
 const Achievements = lazy(() => import("./Components/achievements"));
 const Goals = lazy(() => import("./Components/goals"));
 const Practice = lazy(() => import("./Components/practice"));
+const ScamSpotter = lazy(() => import("./Components/scams"));
+const Glossary = lazy(() => import("./Components/glossary"));
+const NetWorth = lazy(() => import("./Components/networth"));
 
 const GA_MEASUREMENT_ID = "G-Z0WVJJHDR7";
 ReactGA.initialize(GA_MEASUREMENT_ID);
@@ -136,6 +139,8 @@ function AppRoutes() {
         <Route path="/learn" element={<Public><LearnHub /></Public>} />
         <Route path="/learn/:slug" element={<Public><LessonPage /></Public>} />
         <Route path="/personality" element={<Public><Personality /></Public>} />
+        <Route path="/scams" element={<Public><ScamSpotter /></Public>} />
+        <Route path="/glossary" element={<Public><Glossary /></Public>} />
         <Route path="*" element={<SignInFirst />} />
       </Routes>
     );
@@ -164,6 +169,9 @@ function AppRoutes() {
           <Route path="/achievements" element={<Achievements />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/practice" element={<Practice />} />
+          <Route path="/net-worth" element={<NetWorth />} />
+          <Route path="/scams" element={<ScamSpotter />} />
+          <Route path="/glossary" element={<Glossary />} />
           <Route path="/information" element={<LegacyResearchRedirect to="/livestocks" />} />
           <Route path="/info(etf)" element={<LegacyResearchRedirect to="/etfs" />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
