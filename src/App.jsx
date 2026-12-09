@@ -1,33 +1,39 @@
-import { useState, useEffect } from "react";
-import "./App.css";
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  Navigate,
-  useLocation
-} from "react-router-dom";
-import { getAuth, onAuthStateChanged, signOut } from "firebase/auth";
-import Dashboard from "./Components/dashboard";
-import Chatbot from "./Components/chatbot";
-import Finances from "./Components/finances";
-import Livestocks from "./Components/livestocks";
-import Login from "./Components/login";
-import Profile from "./Components/profile";
-import Sidebar from "./Components/sidebar";
-import Home from "./Components/home";
-import Lessons from "./Components/lessons";
-import Information from "./Components/information";
-import Infoetf from "./Components/info(etf)";
-import ETF from "./Components/ETF";
-import Health from "./Components/health"; // Import the Health component
-import ReactGA from "react-ga4"; // Added for Google Analytics
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import ReactGA from "react-ga4";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
-// Initialize GA4 with your Measurement ID
-const GA_MEASUREMENT_ID = "G-Z0WVJJHDR7"; // Replace with your GA4 Measurement ID
+import { SessionProvider, useSession } from "./lib/session";
+import AppShell from "./Components/sidebar";
+import Home from "./Components/home";
+import Login from "./Components/login";
+import { Rosette } from "./ui/Guilloche";
+import { Skeleton } from "./ui";
+import { PublicPage } from "./Components/public";
+import { mergeVisitorProgress } from "./lib/visitor";
+
+// Signed-in pages load on demand, so the public landing page stays light.
+const Dashboard = lazy(() => import("./Components/dashboard"));
+const Profile = lazy(() => import("./Components/profile"));
+const Finances = lazy(() => import("./Components/finances"));
+const Chatbot = lazy(() => import("./Components/chatbot"));
+const Lessons = lazy(() => import("./Components/lessons"));
+const Health = lazy(() => import("./Components/health"));
+const Livestocks = lazy(() => import("./Components/livestocks"));
+const ETF = lazy(() => import("./Components/ETF"));
+const ToolsHub = lazy(() => import("./Components/tools").then((m) => ({ default: m.ToolsHub })));
+const ToolPage = lazy(() => import("./Components/tools").then((m) => ({ default: m.ToolPage })));
+const LearnHub = lazy(() => import("./Components/learn").then((m) => ({ default: m.LearnHub })));
+const LessonPage = lazy(() => import("./Components/learn").then((m) => ({ default: m.LessonPage })));
+const Personality = lazy(() => import("./Components/personality"));
+const Achievements = lazy(() => import("./Components/achievements"));
+const Goals = lazy(() => import("./Components/goals"));
+const Practice = lazy(() => import("./Components/practice"));
+
+const GA_MEASUREMENT_ID = "G-Z0WVJJHDR7";
 ReactGA.initialize(GA_MEASUREMENT_ID);
 
-// New component to track page views
 function TrackPageView() {
   const location = useLocation();
   useEffect(() => {
@@ -36,69 +42,154 @@ function TrackPageView() {
   return null;
 }
 
-function App() {
-  const [user, setUser] = useState(null);
-  const auth = getAuth();
-
-  // Monitor authentication state
+/** Start each page at the top, or at the section a link points to (/#faq). */
+function ScrollManager() {
+  const { pathname, hash } = useLocation();
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-    });
+    if (!hash) {
+      window.scrollTo(0, 0);
+      return undefined;
+    }
+    const id = decodeURIComponent(hash.slice(1));
+    const go = () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    go();
+    const t = setTimeout(go, 350);
+    return () => clearTimeout(t);
+  }, [pathname, hash]);
+  return null;
+}
 
-    return () => unsubscribe();
-  }, [auth]);
-
-  // Logout function
-  const handleLogout = () => {
-    signOut(auth)
-      .then(() => {
-        setUser(null); // Reset the user state
-      })
-      .catch((error) => console.error("Error logging out: ", error));
-  };
-
+/** Shown for a moment while Firebase restores the session. */
+function Splash() {
   return (
-    <Router>
-      <TrackPageView />
-      {user ? (
-        // When user is logged in, wrap the sidebar and main content in a flex container.
-        <div className="flex">
-          <Sidebar handleLogout={handleLogout} />
-          <main className="flex-1 p-4">
-            <Routes>
-              {/* Default route */}
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/home" element={<Navigate to="/dashboard" replace />} />
-
-              {/* Protected routes */}
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/chatbot" element={<Chatbot />} />
-              <Route path="/livestocks" element={<Livestocks />} />
-              <Route path="/profile" element={<Profile />} />
-              <Route path="/finances" element={<Finances />} />
-              <Route path="/lessons" element={<Lessons />} />
-              <Route path="/information" element={<Information />} />
-              <Route path="/info(etf)" element={<Infoetf />} />
-              <Route path="/etfs" element={<ETF />} />
-              <Route path="/health" element={<Health />} /> {/* New route for Health */}
-
-              {/* Catch-all route */}
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-          </main>
-        </div>
-      ) : (
-        // When user is not logged in, show public routes.
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/home" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
-      )}
-    </Router>
+    <div className="grid min-h-screen place-items-center bg-paper" role="status" aria-label="Loading Finfluent">
+      <Rosette className="h-24 w-24 opacity-80" strokeWidth={0.9} />
+    </div>
   );
 }
 
-export default App;
+/** Placeholder while a page's code downloads. */
+function PageLoading() {
+  return (
+    <div role="status" aria-label="Loading page">
+      <Skeleton className="h-10 w-64" />
+      <Skeleton className="mt-3 h-4 w-96 max-w-full" />
+      <Skeleton className="mt-10 h-56 w-full" />
+    </div>
+  );
+}
+
+/** Old links (/information?stock=X, /info(etf)?stock=X) open the research pages. */
+function LegacyResearchRedirect({ to }) {
+  const [params] = useSearchParams();
+  const symbol = params.get("stock");
+  return <Navigate to={symbol ? `${to}?symbol=${encodeURIComponent(symbol)}` : to} replace />;
+}
+
+/** A public page for visitors, with the site header and footer. */
+function Public({ children }) {
+  return (
+    <PublicPage>
+      <Suspense fallback={<div className="mx-auto max-w-6xl px-5 py-14 sm:px-8"><PageLoading /></div>}>{children}</Suspense>
+    </PublicPage>
+  );
+}
+
+/** Copies anything done before signing in (lessons, quiz scores, personality) into the profile. */
+function useSyncVisitorProgress() {
+  const { user, profile, profileLoading, updateProfile } = useSession();
+  const synced = useRef(null);
+  useEffect(() => {
+    if (!user || profileLoading || !profile || synced.current === user.uid) return;
+    synced.current = user.uid;
+    const patch = mergeVisitorProgress(profile);
+    if (Object.keys(patch).length) updateProfile(patch).catch(() => {});
+  }, [user, profile, profileLoading, updateProfile]);
+}
+
+/** Signed-out visitors who open an app page go to sign-in, then back to that page. */
+/** Signed in on the login page: go where they were heading, else the overview. */
+function AfterSignIn() {
+  const location = useLocation();
+  const from = location.state?.from;
+  return <Navigate to={typeof from === "string" && from.startsWith("/") && !from.startsWith("/login") ? from : "/dashboard"} replace />;
+}
+
+function SignInFirst() {
+  const location = useLocation();
+  return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+}
+
+function AppRoutes() {
+  const { user, authReady } = useSession();
+  useSyncVisitorProgress();
+  if (!authReady) return <Splash />;
+
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/home" element={<Home />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/tools" element={<Public><ToolsHub /></Public>} />
+        <Route path="/tools/:slug" element={<Public><ToolPage /></Public>} />
+        <Route path="/learn" element={<Public><LearnHub /></Public>} />
+        <Route path="/learn/:slug" element={<Public><LessonPage /></Public>} />
+        <Route path="/personality" element={<Public><Personality /></Public>} />
+        <Route path="*" element={<SignInFirst />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <AppShell>
+      <Suspense fallback={<PageLoading />}>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/home" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/login" element={<AfterSignIn />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/finances" element={<Finances />} />
+          <Route path="/chatbot" element={<Chatbot />} />
+          <Route path="/lessons" element={<Lessons />} />
+          <Route path="/health" element={<Health />} />
+          <Route path="/livestocks" element={<Livestocks />} />
+          <Route path="/etfs" element={<ETF />} />
+          <Route path="/tools" element={<ToolsHub />} />
+          <Route path="/tools/:slug" element={<ToolPage />} />
+          <Route path="/learn" element={<Navigate to="/lessons" replace />} />
+          <Route path="/learn/:slug" element={<LessonPage />} />
+          <Route path="/personality" element={<Personality />} />
+          <Route path="/achievements" element={<Achievements />} />
+          <Route path="/goals" element={<Goals />} />
+          <Route path="/practice" element={<Practice />} />
+          <Route path="/information" element={<LegacyResearchRedirect to="/livestocks" />} />
+          <Route path="/info(etf)" element={<LegacyResearchRedirect to="/etfs" />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Suspense>
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <SessionProvider>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <TrackPageView />
+        <ScrollManager />
+        <AppRoutes />
+        <ToastContainer
+          position="bottom-right"
+          autoClose={3500}
+          hideProgressBar
+          closeOnClick
+          pauseOnHover
+          theme="light"
+          toastClassName="!rounded-control !border !border-ink-100 !font-sans !text-[15px] !text-ink !shadow-lift"
+        />
+      </BrowserRouter>
+    </SessionProvider>
+  );
+}

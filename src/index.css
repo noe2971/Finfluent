@@ -2,7 +2,388 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-    @apply font-serif;
+/* Lets the holographic foil rotate smoothly where supported. */
+@property --foil-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
   }
-  
+
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  /* Let grid columns shrink to the screen, so a long name or a wide table
+     scrolls inside its card instead of pushing the page sideways. Zero
+     specificity, so any min-w-* utility still wins. */
+  :where(.grid) > :where(*) {
+    min-width: 0;
+  }
+
+  /* Headings use Eczar, a sturdy display serif that stays readable at every size. */
+  h1,
+  h2,
+  h3 {
+    @apply font-display text-ink;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
+  }
+
+  :focus-visible {
+    outline: 2px solid #5446c2;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: #eeecfb;
+    color: #1f1a3d;
+  }
+
+  /* Money and other figures line up in columns. */
+  .figures {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Large amounts: the sans-serif, heavy and tabular, so every digit reads clearly. */
+  .numeral {
+    @apply font-sans;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums lining-nums;
+    line-height: 1;
+  }
+
+  /* Buttons */
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-control px-4 py-2.5 text-[15px] font-semibold leading-none
+      transition duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+  }
+  .btn-primary {
+    @apply bg-ink text-paper shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-ink-800;
+  }
+  .btn-money {
+    @apply bg-note text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] hover:bg-note-dark;
+  }
+  .btn-glow {
+    @apply bg-note-bright text-ink-950 shadow-glow hover:bg-[#7BE0BA];
+  }
+  .btn-secondary {
+    @apply border border-ink-200 bg-white text-ink hover:border-ink-300 hover:bg-ink-50;
+  }
+  .btn-ghost {
+    @apply text-ink-700 hover:bg-ink-50 hover:text-ink;
+  }
+  .btn-on-dark {
+    @apply border border-white/25 text-paper hover:border-white/40 hover:bg-white/10;
+  }
+  .btn-sm {
+    @apply px-3 py-2 text-sm;
+  }
+  .btn-lg {
+    @apply px-6 py-3.5 text-base;
+  }
+
+  /* Form fields */
+  .field-label {
+    @apply mb-1.5 block text-sm font-semibold text-ink-700;
+  }
+  .field-hint {
+    @apply mt-1.5 text-sm text-ink-500;
+  }
+  .field {
+    @apply block w-full rounded-control border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] text-ink
+      placeholder:text-ink-400 transition-colors
+      focus:border-lavender-dark focus:outline-none focus:ring-4 focus:ring-lavender/15;
+  }
+  .field-error {
+    @apply border-rose focus:border-rose focus:ring-rose/15;
+  }
+
+  /* Range sliders used by the calculators. */
+  .range {
+    @apply h-2 w-full cursor-pointer appearance-none rounded-full bg-ink-100;
+    background-image: linear-gradient(#16775a, #16775a);
+    background-repeat: no-repeat;
+    background-size: var(--fill, 50%) 100%;
+  }
+  .range::-webkit-slider-thumb {
+    @apply h-5 w-5 appearance-none rounded-full border-[3px] border-white bg-note shadow-[0_1px_4px_rgba(31,26,61,0.35)];
+  }
+  .range::-moz-range-thumb {
+    @apply h-4 w-4 rounded-full border-[3px] border-white bg-note shadow-[0_1px_4px_rgba(31,26,61,0.35)];
+  }
+  .range-dark {
+    @apply bg-white/15;
+    background-image: linear-gradient(#5fd3a8, #5fd3a8);
+  }
+  .range-dark::-webkit-slider-thumb {
+    @apply border-ink-950 bg-note-bright;
+  }
+  .range-dark::-moz-range-thumb {
+    @apply border-ink-950 bg-note-bright;
+  }
+
+  /* Surfaces. Panels hold a self-contained tool; plain sections sit on paper. */
+  .panel {
+    @apply rounded-panel border border-ink-100 bg-white shadow-[0_1px_2px_rgba(31,26,61,0.04)];
+  }
+
+  /* Selectable chips (multi-choice answers). */
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors;
+  }
+  .chip-off {
+    @apply border-ink-200 bg-white text-ink-700 hover:border-ink-300;
+  }
+  .chip-on {
+    @apply border-ink bg-ink text-paper;
+  }
+
+  /* Small pill labels, e.g. "+15 XP" or "On track". */
+  .tag {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-semibold leading-none;
+  }
+
+  /* AI-written text (markdown) */
+  .ai-prose {
+    @apply text-[15.5px] leading-relaxed text-ink-800;
+  }
+  .ai-prose > * + * {
+    @apply mt-3;
+  }
+  .ai-prose h1,
+  .ai-prose h2,
+  .ai-prose h3 {
+    @apply mt-6 font-sans text-base font-bold text-ink first:mt-0;
+    letter-spacing: 0;
+  }
+  .ai-prose ul {
+    @apply list-disc space-y-1.5 pl-5 marker:text-ink-300;
+  }
+  .ai-prose ol {
+    @apply list-decimal space-y-1.5 pl-5 marker:text-ink-400;
+  }
+  .ai-prose strong {
+    @apply font-semibold text-ink;
+  }
+  .ai-prose a {
+    @apply font-medium text-lavender-dark underline underline-offset-2;
+  }
+  .ai-prose code {
+    @apply rounded bg-ink-50 px-1 py-0.5 text-[0.92em];
+  }
+  .ai-prose table {
+    @apply w-full text-sm;
+  }
+  .ai-prose th,
+  .ai-prose td {
+    @apply border-b border-ink-100 py-1.5 pr-3 text-left;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #d3d2de transparent;
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Printed-paper grain, laid over dark surfaces. */
+  .grain {
+    position: relative;
+    isolation: isolate;
+  }
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.07;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* The holographic security foil on the banknote. */
+  .foil {
+    background: conic-gradient(
+      from var(--foil-angle) at 50% 50%,
+      #b3a9f5,
+      #5fd3a8,
+      #ffc871,
+      #f2a7b4,
+      #8fb8ff,
+      #b3a9f5
+    );
+    animation: foil-turn 9s linear infinite;
+  }
+
+  .marquee {
+    animation: marquee 60s linear infinite;
+  }
+  .marquee:hover {
+    animation-play-state: paused;
+  }
+
+  /* Pauses decorative loops when the user prefers less motion. */
+  @media (prefers-reduced-motion: reduce) {
+    .marquee,
+    .foil,
+    .spin-slow,
+    .spin-slower {
+      animation: none !important;
+    }
+  }
+
+  .spin-slow {
+    animation: lathe 220s linear infinite;
+    will-change: transform;
+  }
+  .spin-slower {
+    animation: lathe 300s linear infinite reverse;
+    will-change: transform;
+  }
+}
+
+/* The rosette turns slowly, like an engraving lathe. */
+@keyframes lathe {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes engrave {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pulse-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes foil-turn {
+  to {
+    --foil-angle: 360deg;
+  }
+}
+/* Headline lines rise into place on load. */
+@keyframes rise {
+  from {
+    transform: translateY(108%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The banknote is dealt onto the table. */
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(60px) rotateX(28deg) rotateY(-32deg) rotateZ(-6deg) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) rotateX(4deg) rotateY(-6deg);
+  }
+  50% {
+    transform: translateY(-10px) rotateX(-2deg) rotateY(6deg);
+  }
+}
+@keyframes confetti-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift, 0px), 105vh, 0) rotate(var(--spin, 540deg));
+    opacity: 0.9;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes flame {
+  0%,
+  100% {
+    transform: scale(1) rotate(-2deg);
+  }
+  50% {
+    transform: scale(1.08) rotate(2deg);
+  }
+}

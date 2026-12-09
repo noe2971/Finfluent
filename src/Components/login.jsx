@@ -1,201 +1,234 @@
-// LoginSignup.js
-import React, { useState } from 'react';
-import { auth, googleProvider } from '../config/firebase';
-import { 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signInWithPopup, 
-  sendEmailVerification, 
-  signOut 
-} from 'firebase/auth';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
+// Sign in, create an account, or reset a password.
 
-const Login = () => {
-  const [isSignUp, setIsSignUp]   = useState(false);
-  const [email, setEmail]         = useState('');
-  const [password, setPassword]   = useState('');
-  const [error, setError]         = useState('');
-  const navigate                = useNavigate();
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+} from "firebase/auth";
+import { ArrowLeft } from "lucide-react";
+import { auth, googleProvider } from "../config/firebase";
+import { GuillocheBand, Logo, Rosette } from "../ui/Guilloche";
+import { Field, Notice, Spinner } from "../ui";
+
+const MESSAGES = {
+  "auth/invalid-credential": "That email and password don't match an account. Check them, or create an account.",
+  "auth/user-not-found": "There's no account with that email. Create one instead.",
+  "auth/wrong-password": "That password isn't right. Try again or reset it.",
+  "auth/invalid-email": "That doesn't look like an email address.",
+  "auth/email-already-in-use": "An account with this email already exists. Sign in instead.",
+  "auth/weak-password": "Use a password of at least 6 characters.",
+  "auth/too-many-requests": "Too many attempts. Wait a few minutes, or reset your password.",
+  "auth/network-request-failed": "You seem to be offline. Check your connection and try again.",
+  "auth/popup-closed-by-user": "The Google window was closed before signing in.",
+  "auth/popup-blocked": "Your browser blocked the Google window. Allow pop-ups for this site and try again.",
+};
+const messageFor = (err) => MESSAGES[err?.code] ?? "Something went wrong. Please try again.";
+
+const COPY = {
+  signin: { title: "Welcome back", lead: "Sign in to pick up where you left off.", submit: "Sign in" },
+  signup: { title: "Create your account", lead: "Free forever. Your lessons, budget and coach in one place.", submit: "Create account" },
+  reset: { title: "Reset your password", lead: "We'll email you a link to choose a new one.", submit: "Send reset link" },
+};
+
+export default function Login() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState(location.state?.mode === "signup" ? "signup" : "signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const destination = location.state?.from || "/dashboard";
+
+  const switchMode = (next) => {
+    setMode(next);
+    setError("");
+    setNotice("");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-
+    setError("");
+    setNotice("");
+    setBusy(true);
     try {
-      if (isSignUp) {
-        // ----- SIGN UP FLOW -----
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        // Send verification email to newly created user
-        await sendEmailVerification(userCredential.user);
-
-        // Immediately sign them out so they can't proceed until verifying
+      if (mode === "signup") {
+        const { user } = await createUserWithEmailAndPassword(auth, email, password);
+        await sendEmailVerification(user);
         await signOut(auth);
-
-        alert(
-          "Account created successfully! A verification email has been sent to your inbox. " +
-          "Please verify your email before logging in."
-        );
-        // Redirect them to login page
-        navigate("/login");
+        setMode("signin");
+        setPassword("");
+        setNotice(`Account created. We've sent a verification link to ${email}. Open it, then sign in here.`);
+      } else if (mode === "reset") {
+        await sendPasswordResetEmail(auth, email);
+        setMode("signin");
+        setNotice(`If an account exists for ${email}, a reset link is on its way. Check your inbox.`);
       } else {
-        // ----- LOGIN FLOW -----
-        const userCredential = await signInWithEmailAndPassword(auth, email, password);
-
-        // Check if email is verified
-        if (!userCredential.user.emailVerified) {
-          alert("Please verify your email before logging in.");
-          // Sign out again to prevent partial login
+        const { user } = await signInWithEmailAndPassword(auth, email, password);
+        if (!user.emailVerified) {
+          await sendEmailVerification(user).catch(() => {});
           await signOut(auth);
+          setNotice(`Verify your email first. We've sent a new link to ${email}.`);
           return;
         }
-
-        // Email is verified, allow login
-        alert("Welcome back! You've successfully logged in.");
-        navigate("/dashboard");
+        navigate(destination, { replace: true });
       }
     } catch (err) {
-      if (err.code) {
-        if (err.code === "auth/user-not-found" || err.code === "auth/invalid-credential") {
-          setError("Account not found. Please sign up first.");
-        } else if (err.code === "auth/wrong-password") {
-          setError("Incorrect password. Please try again.");
-        } else if (err.code === "auth/invalid-email") {
-          setError("The email address is invalid. Please check and try again.");
-        } else if (err.code === "auth/email-already-in-use") {
-          setError("This email is already registered. Please log in or use a different email.");
-        } else if (err.code === "auth/weak-password") {
-          setError("The password is too weak. It must be at least 6 characters long.");
-        } else {
-          setError("An error occurred. Please try again.");
-        }
-      } else {
-        setError("An error occurred. Please try again.");
-      }
+      setError(messageFor(err));
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleGoogleLogin = async () => {
+  const handleGoogle = async () => {
+    setError("");
+    setNotice("");
     try {
       await signInWithPopup(auth, googleProvider);
-      alert("Google login successful!");
-      if (window.opener) {
-        // Close the popup window if it exists
-        window.close();
-      } else {
-        // Otherwise, navigate to the dashboard
-        navigate("/dashboard");
-      }
+      navigate(destination, { replace: true });
     } catch (err) {
-      setError("An error occurred during Google login. Please try again.");
+      setError(messageFor(err));
     }
   };
 
+  const copy = COPY[mode];
+
   return (
-    <>
-      {/* Fixed header matching your home page style */}
-      <header>
-        <nav className="bg-gray-900/80 backdrop-blur-md text-white flex justify-between items-center py-4 px-6 border-b border-blue-900/30 fixed w-full z-50">
-          {/* Big "Wealthify" linking to home */}
-          <Link to="/home" className="text-xl font-semibold text-blue-400 hover:text-blue-300">
-            Finfluent
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* Left: the note */}
+      <aside className="relative hidden overflow-hidden bg-ink text-paper lg:flex lg:flex-col lg:justify-between">
+        <div className="relative z-10 p-10">
+          <Link to="/" aria-label="Finfluent home">
+            <Logo tone="light" />
           </Link>
-          <div>
-            <Link to="/home" className="mr-4 text-sm hover:text-blue-300 transition-colors">
-              Home
-            </Link>
+        </div>
+        <Rosette className="absolute -right-40 top-1/2 h-[640px] w-[640px] -translate-y-1/2 opacity-70" strokeWidth={0.8} />
+        <div className="relative z-10 max-w-md p-10">
+          <p className="font-display text-[34px] leading-tight">
+            Small habits, learned early, compound for a lifetime.
+          </p>
+          <p className="mt-4 text-ink-200">Lessons, a budget tracker and an AI money coach, free for everyone.</p>
+        </div>
+        <GuillocheBand className="relative h-10 w-full" color="#2FA47F" opacity={0.35} />
+      </aside>
+
+      {/* Right: the form */}
+      <main className="flex flex-col px-5 py-8 sm:px-10">
+        <div className="flex items-center justify-between lg:justify-end">
+          <Link to="/" className="lg:hidden" aria-label="Finfluent home">
+            <Logo />
+          </Link>
+          <Link to="/" className="btn btn-ghost btn-sm">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Home
+          </Link>
+        </div>
+
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
+          <h1 className="text-[38px]">{copy.title}</h1>
+          <p className="mt-2 text-ink-500">{copy.lead}</p>
+
+          <div className="mt-8 space-y-4" aria-live="polite">
+            {notice && <Notice tone="success">{notice}</Notice>}
+            {error && <Notice tone="error">{error}</Notice>}
           </div>
-        </nav>
-      </header>
 
-      {/* Full-screen gradient background, account for fixed nav height */}
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-900 to-blue-900 pt-20">
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }} 
-          animate={{ opacity: 1, y: 0 }} 
-          transition={{ duration: 0.6 }}
-          className="bg-gray-800 bg-opacity-75 backdrop-blur-lg rounded-xl shadow-xl p-8 w-full max-w-md"
-        >
-          <h2 className="text-3xl font-bold text-center text-blue-400 mb-6">
-            {isSignUp ? "Create Account" : "Login"}
-          </h2>
+          {mode !== "reset" && (
+            <>
+              <button type="button" onClick={handleGoogle} className="btn btn-secondary mt-6 w-full py-3">
+                <svg className="h-[18px] w-[18px]" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" />
+                  <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+                  <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                  <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
+                </svg>
+                Continue with Google
+              </button>
+              <div className="my-6 flex items-center gap-3 text-sm text-ink-400">
+                <span className="h-px flex-1 bg-ink-100" />
+                or with email
+                <span className="h-px flex-1 bg-ink-100" />
+              </div>
+            </>
+          )}
 
-          {/* Email/Password Form */}
-          <form onSubmit={handleSubmit}>
-            <div className="mb-4">
-              <label className="block text-sm text-gray-300 mb-2">Email</label>
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate={false}>
+            <Field label="Email" htmlFor="email">
               <input
+                id="email"
                 type="email"
+                autoComplete="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                required
-                className="w-full px-4 py-2 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="field"
+                placeholder="you@example.com"
               />
-            </div>
-            <div className="mb-4">
-              <label className="block text-sm text-gray-300 mb-2">Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                required
-                className="w-full px-4 py-2 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
+            </Field>
 
-            {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
+            {mode !== "reset" && (
+              <Field
+                label="Password"
+                htmlFor="password"
+                hint={mode === "signup" ? "At least 6 characters." : undefined}
+              >
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="field"
+                />
+              </Field>
+            )}
 
-            <button
-              type="submit"
-              className="w-full py-2 rounded-lg bg-blue-500 hover:bg-blue-600 transition-colors text-white font-semibold"
-            >
-              {isSignUp ? "Sign Up" : "Login"}
+            {mode === "signin" && (
+              <div className="-mt-1 text-right">
+                <button type="button" onClick={() => switchMode("reset")} className="text-sm font-medium text-lavender-dark hover:underline">
+                  Forgot password?
+                </button>
+              </div>
+            )}
+
+            <button type="submit" disabled={busy} className="btn btn-primary w-full py-3">
+              {busy && <Spinner />}
+              {copy.submit}
             </button>
           </form>
 
-          {/* Toggle between Sign Up and Login */}
-          <div className="text-center mt-4">
-            <p className="text-gray-300 text-sm">
-              {isSignUp ? "Already have an account?" : "Don't have an account?"}
-              <button
-                type="button"
-                onClick={() => setIsSignUp(!isSignUp)}
-                className="text-blue-400 ml-2 hover:underline"
-              >
-                {isSignUp ? "Login" : "Sign Up"}
+          <p className="mt-8 text-center text-[15px] text-ink-500">
+            {mode === "signin" && (
+              <>
+                New to Finfluent?{" "}
+                <button type="button" onClick={() => switchMode("signup")} className="font-semibold text-ink hover:underline">
+                  Create an account
+                </button>
+              </>
+            )}
+            {mode === "signup" && (
+              <>
+                Already have an account?{" "}
+                <button type="button" onClick={() => switchMode("signin")} className="font-semibold text-ink hover:underline">
+                  Sign in
+                </button>
+              </>
+            )}
+            {mode === "reset" && (
+              <button type="button" onClick={() => switchMode("signin")} className="font-semibold text-ink hover:underline">
+                Back to sign in
               </button>
-            </p>
-          </div>
-
-          {/* Separator */}
-          <div className="my-6 flex items-center">
-            <hr className="flex-grow border-gray-600" />
-            <span className="mx-2 text-gray-400 text-sm">OR</span>
-            <hr className="flex-grow border-gray-600" />
-          </div>
-
-          {/* Google Sign-In */}
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="w-full py-2 rounded-lg bg-red-500 hover:bg-red-600 transition-colors text-white font-semibold flex items-center justify-center"
-          >
-            {/* Google icon SVG */}
-            <svg className="w-5 h-5 mr-2" viewBox="0 0 48 48">
-              <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.089,8-11.303,8c-6.627,0-12-5.373-12-12 s5.373-12,12-12c3.06,0,5.842,1.154,7.961,3.039l5.657-5.657C34.092,6.26,29.268,4,24,4C13.506,4,5,12.506,5,23 s8.506,19,19,19s19-8.506,19-19C43,22.634,43.5,21.361,43.611,20.083z"/>
-              <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.225,16.087,18.65,13,24,13c3.06,0,5.842,1.154,7.961,3.039l5.657-5.657 C34.092,6.26,29.268,4,24,4C16.318,4,9.655,8.113,6.306,14.691z"/>
-              <path fill="#4CAF50" d="M24,44c5.166,0,9.945-1.977,13.271-5.196l-6.19-5.329C29.211,35.091,26.74,36,24,36 c-4.91,0-9.091-3.317-10.582-7.77l-6.511,5.025C9.96,40.885,16.293,44,24,44z"/>
-              <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.492,1.258-1.156,2.447-1.993,3.5H24v8h18.611 C41.327,37.338,43,31.676,43,24C43,22.634,43.5,21.361,43.611,20.083z"/>
-            </svg>
-            Continue with Google
-          </button>
-        </motion.div>
-      </div>
-    </>
+            )}
+          </p>
+        </div>
+      </main>
+    </div>
   );
-};
-
-export default Login;
+}
