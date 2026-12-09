@@ -115,7 +115,7 @@ export function Banknote({ value, monthly, startAge, currency, series }) {
           />
 
           {/* Engraving */}
-          <div className="absolute left-[-6%] top-1/2 aspect-square w-[46%] -translate-y-1/2 opacity-90">
+          <div className="absolute left-[-11%] top-1/2 aspect-square w-[41%] -translate-y-1/2 opacity-90">
             <div className="spin-slow h-full w-full">
               <Rosette bands={NOTE_ROSETTE} extent={300} strokeWidth={0.8} center={false} className="h-full w-full" />
             </div>
@@ -157,14 +157,14 @@ export function Banknote({ value, monthly, startAge, currency, series }) {
               {serial}
             </p>
           </div>
-          <div className="absolute left-[28%] right-[28%] top-[27%] sm:top-[25%]">
+          <div className="absolute left-[33%] right-[27%] top-[27%] sm:top-[25%]">
             <p className="font-medium text-white/85" style={{ fontSize: "clamp(12px, 2.5cqw, 16px)" }}>
               Could be worth, at {RETIRE_AT}
             </p>
             <p
               key={short}
               className="numeral mt-[0.3em] whitespace-nowrap text-white [text-shadow:0_2px_18px_rgba(5,40,30,.6)]"
-              style={{ fontSize: "clamp(32px, 9cqw, 60px)" }}
+              style={{ fontSize: "clamp(30px, 8.4cqw, 56px)" }}
             >
               {short}
             </p>

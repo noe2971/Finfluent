@@ -18,7 +18,9 @@ import {
   MessageCircle,
   MoreHorizontal,
   PiggyBank,
+  Scale,
   Search,
+  ShieldAlert,
   TrendingUp,
   Wallet,
   X,
@@ -42,6 +44,7 @@ const NAV = [
     items: [
       { to: "/finances", label: "Budget", icon: Wallet },
       { to: "/goals", label: "Savings goals", icon: PiggyBank },
+      { to: "/net-worth", label: "Net worth", icon: Scale },
       { to: "/health", label: "Action plan", icon: HeartPulse },
     ],
   },
@@ -52,6 +55,7 @@ const NAV = [
       { to: "/chatbot", label: "AI coach", icon: MessageCircle },
       { to: "/tools", label: "Calculators", icon: Calculator },
       { to: "/personality", label: "Money personality", icon: Fingerprint },
+      { to: "/scams", label: "Spot the scam", icon: ShieldAlert },
     ],
   },
   {
@@ -167,7 +171,7 @@ function Navigation({ onNavigate, onSearch }) {
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cx(
-                        "group relative flex items-center gap-3 rounded-control px-3 py-[7px] text-[15px] font-medium transition-colors",
+                        "group relative flex items-center gap-3 rounded-control px-3 py-[6px] text-[15px] font-medium transition-colors",
                         isActive ? "bg-white/10 text-white" : "text-ink-200 hover:bg-white/5 hover:text-white"
                       )
                     }

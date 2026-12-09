@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Award,
+  BookA,
   BookOpen,
   CalendarCheck,
   CornerDownLeft,
@@ -16,8 +17,10 @@ import {
   LineChart,
   MessageCircle,
   PiggyBank,
+  Scale,
   Plus,
   Search,
+  ShieldAlert,
   Target,
   TrendingUp,
   UserRound,
@@ -45,6 +48,9 @@ const COMMANDS = [
   { group: "Pages", label: "Practice portfolio", to: "/practice", icon: TrendingUp, keywords: "paper trading invest" },
   { group: "Pages", label: "Stocks", to: "/livestocks", icon: LineChart, keywords: "shares research" },
   { group: "Pages", label: "ETFs", to: "/etfs", icon: Layers, keywords: "index funds research" },
+  { group: "Pages", label: "Net worth", to: "/net-worth", icon: Scale, keywords: "assets debts own owe wealth" },
+  { group: "Pages", label: "Spot the scam", to: "/scams", icon: ShieldAlert, keywords: "fraud upi otp safety quiz" },
+  { group: "Pages", label: "Glossary", to: "/glossary", icon: BookA, keywords: "words terms meaning definition" },
   { group: "Pages", label: "Profile", to: "/profile", icon: UserRound, keywords: "account settings currency" },
   ...TOOLS.map((t) => ({ group: "Calculators", label: t.name, to: `/tools/${t.slug}`, icon: TOOL_ICONS[t.slug] ?? BookOpen, keywords: t.short })),
   ...LESSONS.map((l) => ({ group: "Lessons", label: l.title, to: `/learn/${l.slug}`, icon: GraduationCap, keywords: `${l.level} lesson` })),

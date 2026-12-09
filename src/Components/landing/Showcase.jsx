@@ -78,7 +78,12 @@ function QuizTile() {
             );
           })}
         </div>
-        <div aria-live="polite" className="mt-4 min-h-[3rem]">
+        <div aria-live="polite" className="mt-4 min-h-[7.5rem]">
+          {!answered && (
+            <div className="grid h-[7.5rem] place-items-center rounded-control border border-dashed border-lavender/40 px-5 text-center">
+              <p className="text-[15px] leading-relaxed text-ink-500">Pick an answer to see why it’s right, the way every lesson quiz explains itself.</p>
+            </div>
+          )}
           {answered && (
             <div style={{ animation: "fade-up .35s ease-out both" }}>
               <p className="text-[15.5px] leading-relaxed text-ink-800">

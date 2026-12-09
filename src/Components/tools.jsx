@@ -9,7 +9,7 @@ import { toast } from "react-toastify";
 import { useSession } from "../lib/session";
 import { useVisitorCurrency } from "../lib/visitor";
 import { usePageMeta, SITE_URL } from "../lib/meta";
-import { TOOLS, toolBySlug, toolExample } from "../lib/tools";
+import { TOOL_GROUPS, TOOLS, toolBySlug, toolCurrency, toolExample } from "../lib/tools";
 import { lessonBySlug } from "../lib/lessons";
 import * as calc from "../lib/calc";
 import { formatMoney, formatMoneyShort } from "../lib/format";
@@ -575,6 +575,303 @@ function BudgetCalc({ currency }) {
   );
 }
 
+/* ---------------------------------------------------- India income tax */
+
+const lakh = (n) => formatMoneyShort(n, "INR");
+
+function TaxCalc() {
+  const currency = "INR";
+  const [v, set] = useCalcParams({ income: 1500000, deductions: 200000, salaried: 1 }, currency);
+  const salaried = v.salaried !== 0;
+  const r = useMemo(() => calc.compareRegimes({ income: v.income, deductions: v.deductions, salaried }), [v.income, v.deductions, salaried]);
+  const m = (x) => formatMoney(Math.round(x), currency);
+  const best = r[r.better];
+  const rows = [
+    ["Income", (t) => m(t.income)],
+    ["Standard deduction", (t) => (t.standard ? `− ${m(t.standard)}` : "—")],
+    ["Other deductions", (t) => (t.other ? `− ${m(t.other)}` : t.regime === "new" ? "Not allowed" : "—")],
+    ["Taxable income", (t) => m(t.taxable), true],
+    ["Tax on your slabs", (t) => m(t.slabTax)],
+    ["Rebate", (t) => (t.rebate ? `− ${m(t.rebate)}` : "—")],
+    ["Surcharge", (t) => (t.surcharge ? `${m(t.surcharge)} (${t.surchargeRate}%)` : "—")],
+    ["Health and education cess (4%)", (t) => m(t.cess)],
+    ["Tax for the year", (t) => m(t.total), true],
+    ["Share of income", (t) => `${t.effectiveRate.toFixed(1)}%`],
+    ["Take-home a month", (t) => m(t.takeHome / 12), true],
+  ];
+  const noTax = salaried && r.new.total === 0 && v.income > 0;
+  return (
+    <CalcLayout
+      inputs={
+        <>
+          <div>
+            <p className="text-[15px] font-semibold text-ink-700">Your income is</p>
+            <Segmented
+              label="Type of income"
+              className="mt-2.5"
+              value={salaried ? 1 : 0}
+              onChange={set("salaried")}
+              options={[
+                { value: 1, label: "From a salary" },
+                { value: 0, label: "Other" },
+              ]}
+            />
+          </div>
+          <NumberField label="Yearly income" value={v.income} onChange={set("income")} min={100000} max={5000000} step={10000} prefix="₹" currency={currency} limit={500000000} hint="Before tax. For salary, your gross pay for the year." />
+          <NumberField
+            label="Deductions you can claim"
+            value={v.deductions}
+            onChange={set("deductions")}
+            min={0}
+            max={1000000}
+            step={5000}
+            prefix="₹"
+            currency={currency}
+            limit={10000000}
+            hint="Only the old regime uses these: investments like PPF, ELSS and EPF (up to ₹1.5 lakh), health insurance, home-loan interest, HRA and NPS."
+          />
+        </>
+      }
+      label={r.saving < 1 ? "Both regimes cost the same" : `The ${TAX_LABEL[r.better]} costs you less`}
+      value={`${m(best.total)} a year`}
+      sub={r.saving < 1 ? "Pick either one." : `That's ${m(r.saving)} less than the ${TAX_LABEL[r.better === "new" ? "old" : "new"]}, or ${m(r.saving / 12)} a month.`}
+      stats={[
+        { label: "New regime", value: m(r.new.total), tone: r.better === "new" ? "note" : undefined },
+        { label: "Old regime", value: m(r.old.total), tone: r.better === "old" ? "note" : undefined },
+        { label: "Take-home a month", value: m(best.takeHome / 12) },
+      ]}
+      chart={
+        <div className="overflow-x-auto pb-2 sm:px-3">
+          <table className="figures w-full text-[14px] sm:text-[15px]">
+            <caption className="sr-only">Tax worked out under each regime</caption>
+            <thead>
+              <tr className="text-left text-[14px] text-ink-500">
+                <th scope="col" className="pb-2.5 font-medium">FY 2026-27</th>
+                {["new", "old"].map((k) => (
+                  <th key={k} scope="col" className={cx("pb-2.5 text-right font-semibold", r.better === k ? "text-note-dark" : "text-ink-600")}>
+                    {TAX_LABEL[k].replace(/^\w/, (c) => c.toUpperCase())}
+                    {r.better === k && r.saving >= 1 && <span className="tag ml-2 hidden bg-note-tint text-note-dark sm:inline-flex">Cheaper</span>}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, fn, strong]) => (
+                <tr key={label} className={cx("border-t border-ink-100", strong && "font-semibold")}>
+                  <th scope="row" className="py-2.5 pr-4 text-left font-normal text-ink-600">{label}</th>
+                  <td className={cx("whitespace-nowrap px-1.5 py-2.5 text-right", r.better === "new" && "bg-note-tint/40")}>{fn(r.new)}</td>
+                  <td className={cx("whitespace-nowrap py-2.5 pl-3 pr-1.5 text-right", r.better === "old" && "bg-note-tint/40")}>{fn(r.old)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      }
+      insight={
+        noTax
+          ? "Salary up to ₹12.75 lakh is tax-free under the new regime: the ₹75,000 standard deduction brings taxable income to ₹12 lakh, and the rebate cancels the tax on it."
+          : r.better === "new"
+            ? r.breakEven
+              ? `The old regime would only win if your deductions were above ${lakh(r.breakEven)}. Most people's are lower, which is why the new regime is the default.`
+              : "With these numbers the new regime is cheaper whatever deductions you claim."
+            : `Your deductions of ${lakh(v.deductions)} make the old regime cheaper. You'd need to keep claiming them every year, and choose the old regime when you file.`
+      }
+      extra={
+        <Notice tone="warning">
+          For resident individuals under 60. It doesn’t cover capital gains, special-rate income or relief on surcharge. Check with a tax professional or the{" "}
+          <a href="https://www.incometax.gov.in" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+            income tax department
+          </a>{" "}
+          before you file.
+        </Notice>
+      }
+    />
+  );
+}
+
+const TAX_LABEL = { new: "new regime", old: "old regime" };
+
+/* ------------------------------------------------------ fixed deposit */
+
+function FdCalc({ currency }) {
+  const inr = currency === "INR";
+  const [v, set] = useCalcParams({ principal: inr ? 100000 : 5000, rate: inr ? 7 : 4.5, years: 5, inflation: inr ? 5 : 3 }, currency);
+  const r = useMemo(() => calc.fixedDeposit(v), [v]);
+  const m = (x) => formatMoney(Math.round(x), currency);
+  const yearly = (Math.pow(1 + v.rate / 400, 4) - 1) * 100;
+  const real = ((1 + yearly / 100) / (1 + v.inflation / 100) - 1) * 100;
+  const todayValue = r.maturity / Math.pow(1 + v.inflation / 100, v.years);
+  return (
+    <CalcLayout
+      inputs={
+        <>
+          <NumberField label="Deposit" value={v.principal} onChange={set("principal")} min={inr ? 5000 : 500} max={inr ? 5000000 : 100000} step={inr ? 5000 : 500} prefix={symbolFor(currency)} currency={currency} />
+          <NumberField label="Interest rate" value={v.rate} onChange={set("rate")} min={1} max={10} step={0.05} suffix="% a year" currency={currency} limit={20} />
+          <NumberField label="Length" value={v.years} onChange={set("years")} min={1} max={10} suffix="years" currency={currency} limit={30} />
+          <NumberField label="Inflation" value={v.inflation} onChange={set("inflation")} min={0} max={10} step={0.5} suffix="% a year" currency={currency} limit={30} hint="How fast prices rise. Used to show what your money will really buy." />
+        </>
+      }
+      label={`After ${v.years} ${v.years === 1 ? "year" : "years"} you get back`}
+      value={m(r.maturity)}
+      sub={`Interest added every quarter, which works out to ${yearly.toFixed(2)}% a year.`}
+      stats={[
+        { label: "Interest earned", value: m(r.interest), tone: "note" },
+        { label: "Worth in today's money", value: m(todayValue) },
+        { label: "Real return", value: `${real >= 0 ? "" : "−"}${Math.abs(real).toFixed(1)}% a year`, tone: real < 0 ? "rose" : undefined },
+      ]}
+      chart={<GrowthChart data={r.series} currency={currency} series={[{ key: "invested", name: "Deposit", color: "#F0A230" }, { key: "value", name: "With interest", color: "#16775A" }]} />}
+      insight={
+        real < 0.5
+          ? `After ${v.inflation}% inflation, this deposit barely grows what your money can buy. FDs are great for safety and near-term goals; for goals more than 5 years away, growth investments usually do more.`
+          : `After inflation your money grows about ${real.toFixed(1)}% a year in real terms. Interest is taxed at your slab rate, so the real return after tax is lower.`
+      }
+    />
+  );
+}
+
+/* ---------------------------------------------------------------- PPF */
+
+function PpfCalc() {
+  const currency = "INR";
+  const [v, set] = useCalcParams({ yearly: 150000, rate: 7.1, years: 15 }, currency);
+  const years = Math.max(15, 15 + Math.round((v.years - 15) / 5) * 5);
+  const r = useMemo(() => calc.ppf({ yearly: v.yearly, rate: v.rate, years }), [v.yearly, v.rate, years]);
+  const fd = useMemo(() => calc.ppf({ yearly: v.yearly, rate: v.rate * 0.7, years }), [v.yearly, v.rate, years]);
+  const m = (x) => formatMoney(Math.round(x), currency);
+  return (
+    <CalcLayout
+      inputs={
+        <>
+          <NumberField label="Deposit each year" value={v.yearly} onChange={set("yearly")} min={500} max={150000} step={500} prefix="₹" currency={currency} limit={150000} hint="Between ₹500 and ₹1.5 lakh a year." />
+          <NumberField label="Interest rate" value={v.rate} onChange={set("rate")} min={5} max={10} step={0.05} suffix="% a year" currency={currency} limit={15} hint="Set by the government every quarter. 7.1% has held since 2020." />
+          <NumberField label="Keep it for" value={years} onChange={set("years")} min={15} max={50} step={5} suffix="years" currency={currency} limit={50} hint="15 years, then extend in blocks of 5." />
+        </>
+      }
+      label={`After ${years} years your PPF is worth`}
+      value={m(r.value)}
+      sub={`About ${formatMoneyShort(r.value, currency)}, and all of it is tax-free.`}
+      stats={[
+        { label: "You put in", value: m(r.invested) },
+        { label: "Tax-free interest", value: m(r.interest), tone: "note" },
+        { label: "Same rate, taxed at 30%", value: m(fd.value) },
+      ]}
+      chart={<GrowthChart data={r.series} currency={currency} />}
+      insight={`Being tax-free is worth ${m(r.value - fd.value)} here, compared with the same rate taxed at 30% each year. Deposit before the 5th of April to earn interest for the whole year.`}
+    />
+  );
+}
+
+/* ---------------------------------------------------------- debt payoff */
+
+const DEBT_NAMES = { INR: ["Credit card", "Personal loan", "Another debt"], USD: ["Credit card", "Car loan", "Another debt"] };
+
+function DebtCalc({ currency }) {
+  const inr = currency === "INR";
+  const [v, set] = useCalcParams(
+    inr
+      ? { b1: 150000, r1: 42, m1: 7500, b2: 60000, r2: 14, m2: 3000, b3: 0, r3: 10, m3: 2000, extra: 4000 }
+      : { b1: 6000, r1: 24, m1: 180, b2: 2500, r2: 8, m2: 120, b3: 0, r3: 7, m3: 150, extra: 200 },
+    currency
+  );
+  const names = DEBT_NAMES[currency] ?? DEBT_NAMES.USD;
+  const debts = [1, 2, 3].map((i) => ({ id: i, name: names[i - 1], balance: v[`b${i}`], rate: v[`r${i}`], min: v[`m${i}`] }));
+  const avalanche = useMemo(() => calc.debtPayoff({ debts, extra: v.extra, method: "avalanche" }), [JSON.stringify(v)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const snowball = useMemo(() => calc.debtPayoff({ debts, extra: v.extra, method: "snowball" }), [JSON.stringify(v)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const m = (x) => formatMoney(Math.round(x), currency);
+  const span = (months) => {
+    if (months == null) return "Not in 50 years";
+    const y = Math.floor(months / 12);
+    const mo = months % 12;
+    return [y && `${y} ${y === 1 ? "year" : "years"}`, mo && `${mo} ${mo === 1 ? "month" : "months"}`].filter(Boolean).join(" ") || "This month";
+  };
+  const total = debts.reduce((s, d) => s + d.balance, 0);
+  const length = Math.max(avalanche.series.length, snowball.series.length);
+  const data = Array.from({ length }, (_, i) => ({ year: i, avalanche: avalanche.series[i]?.balance ?? 0, snowball: snowball.series[i]?.balance ?? 0 }));
+  const saved = snowball.totalInterest - avalanche.totalInterest;
+  const firstWin = (r) => r.cleared[0]?.month;
+  const sym = symbolFor(currency);
+  return (
+    <CalcLayout
+      inputs={
+        <>
+          {[1, 2, 3].map((i) => (
+            <fieldset key={i} className="space-y-4 border-b border-ink-100 pb-6">
+              <legend className="mb-1 text-[16px] font-semibold">
+                {names[i - 1]}
+                {i === 3 && <span className="font-normal text-ink-500"> (optional)</span>}
+              </legend>
+              <NumberField label="Amount owed" value={v[`b${i}`]} onChange={set(`b${i}`)} min={0} max={inr ? 2000000 : 50000} step={inr ? 5000 : 100} prefix={sym} currency={currency} />
+              <NumberField label="Interest rate" value={v[`r${i}`]} onChange={set(`r${i}`)} min={0} max={48} step={0.5} suffix="% a year" currency={currency} limit={60} />
+              <NumberField label="Minimum payment" value={v[`m${i}`]} onChange={set(`m${i}`)} min={0} max={inr ? 50000 : 2000} step={inr ? 500 : 10} prefix={sym} currency={currency} suffix="/mo" />
+            </fieldset>
+          ))}
+          <NumberField label="Extra you can pay each month" value={v.extra} onChange={set("extra")} min={0} max={inr ? 50000 : 2000} step={inr ? 500 : 10} prefix={sym} currency={currency} hint="On top of the minimums. This is what clears debt fast." />
+        </>
+      }
+      label={total > 0 ? "Debt-free in" : "Add a debt to start"}
+      value={total > 0 ? span(avalanche.months) : "—"}
+      sub={total > 0 ? `Paying ${m(avalanche.budget)} a month, highest interest first.` : undefined}
+      stats={
+        total > 0
+          ? [
+              { label: "Interest, highest rate first", value: m(avalanche.totalInterest), tone: "rose" },
+              { label: "Interest, smallest debt first", value: m(snowball.totalInterest) },
+              { label: "Highest-rate first saves", value: m(Math.max(0, saved)), tone: "note" },
+            ]
+          : []
+      }
+      chart={
+        total > 0 && (
+          <GrowthChart
+            data={data}
+            currency={currency}
+            series={[
+              { key: "snowball", name: "Smallest debt first", color: "#8174E0" },
+              { key: "avalanche", name: "Highest rate first", color: "#16775A" },
+            ]}
+            xLabel={(mo) => `Month ${mo}`}
+            xTick={(mo) => (mo === 0 ? "Now" : length > 37 ? `${Math.round((mo / 12) * 10) / 10}y` : `${mo}m`)}
+          />
+        )
+      }
+      insight={
+        total === 0
+          ? "Enter what you owe on each card or loan, its interest rate and the minimum payment."
+          : !avalanche.finished
+            ? "These payments don't cover the interest, so the debt never shrinks. Raise the extra payment until it does, and talk to your lender about a lower rate."
+            : saved > 1
+              ? `Paying the highest rate first saves ${m(saved)}. Paying the smallest debt first clears your first debt ${Math.max(0, firstWin(avalanche) - firstWin(snowball))} months sooner, a quick win some people find keeps them going.`
+              : "Both orders cost about the same here, so start with whichever keeps you motivated."
+      }
+      extra={
+        total > 0 && avalanche.finished && (
+          <Panel className="p-6">
+            <h3 className="text-[19px] font-semibold">The order to clear them</h3>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2">
+              {[["Highest rate first", avalanche], ["Smallest debt first", snowball]].map(([title, plan]) => (
+                <div key={title}>
+                  <p className="text-[14px] font-semibold text-ink-500">{title}</p>
+                  <ol className="mt-2 space-y-2">
+                    {plan.cleared.map((c, i) => (
+                      <li key={c.id} className="flex items-center justify-between gap-3 text-[15px]">
+                        <span className="flex items-center gap-2.5">
+                          <span className="grid h-6 w-6 place-items-center rounded-full bg-ink-50 text-[13px] font-semibold">{i + 1}</span>
+                          {c.name}
+                        </span>
+                        <span className="figures text-ink-500">{span(c.month)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )
+      }
+    />
+  );
+}
+
 const CALCULATORS = {
   "sip-calculator": SipCalc,
   "compound-interest-calculator": CompoundCalc,
@@ -584,6 +881,10 @@ const CALCULATORS = {
   "retirement-calculator": RetirementCalc,
   "inflation-calculator": InflationCalc,
   "budget-planner": BudgetCalc,
+  "income-tax-calculator": TaxCalc,
+  "fd-calculator": FdCalc,
+  "ppf-calculator": PpfCalc,
+  "debt-payoff-calculator": DebtCalc,
 };
 
 const ABOUT = {
@@ -619,6 +920,22 @@ const ABOUT = {
     "The 50/30/20 rule splits take-home pay into three parts: 50% for needs, 30% for wants and 20% for saving, investing or paying off debt.",
     "It's a simple way to start a budget. Track your real spending for a month, then adjust the split to fit your life.",
   ],
+  "income-tax-calculator": [
+    "India has two ways to work out income tax. The new regime has lower rates and is the default, but allows almost no deductions. The old regime has higher rates but lets you subtract things like PPF and ELSS investments, health insurance, home-loan interest and HRA.",
+    "For FY 2026-27 the new regime charges nothing on taxable income up to ₹12 lakh, thanks to a rebate, and salaried people also get a ₹75,000 standard deduction. Budget 2026 left the slabs unchanged. A 4% health and education cess is added to the tax, and a surcharge above ₹50 lakh.",
+  ],
+  "fd-calculator": [
+    "A fixed deposit (FD) locks your money with a bank for a set time at a fixed rate. Most Indian banks add interest every quarter, so the yearly return is slightly above the headline rate.",
+    "FDs are safe and predictable, which makes them good for money you'll need within a few years. Interest is taxed at your slab rate, and after inflation the real return is often small.",
+  ],
+  "ppf-calculator": [
+    "The Public Provident Fund (PPF) is a government savings scheme. You can deposit ₹500 to ₹1.5 lakh a year for 15 years, then extend in blocks of 5 years.",
+    "Under the old regime deposits can be deducted from your income, and the interest and the final amount are tax-free. The rate is set every quarter. This calculator assumes one deposit at the start of each year and today's rate throughout.",
+  ],
+  "debt-payoff-calculator": [
+    "When you owe on several cards or loans, pay every minimum, then put every spare rupee or dollar on one debt at a time. When it's cleared, its payment rolls on to the next.",
+    "Highest rate first (the avalanche method) saves the most interest. Smallest debt first (the snowball method) gives quicker wins. Credit cards often charge 36–42% a year in India, so they usually come first either way.",
+  ],
 };
 
 const COACH_QUESTIONS = {
@@ -630,6 +947,10 @@ const COACH_QUESTIONS = {
   "retirement-calculator": "How should someone my age start planning for retirement?",
   "inflation-calculator": "How can I protect my savings from inflation?",
   "budget-planner": "How do I use the 50/30/20 rule with my income?",
+  "income-tax-calculator": "Should I choose the old or the new tax regime, and how can I save tax legally?",
+  "fd-calculator": "Is a fixed deposit a good place for my savings, and what are the alternatives?",
+  "ppf-calculator": "Should I invest in PPF, and how does it compare with ELSS or an index fund?",
+  "debt-payoff-calculator": "What's the best way to pay off my credit card and loans?",
 };
 
 /* --------------------------------------------------------------- pages */
@@ -659,7 +980,7 @@ export function ToolsHub() {
   const [currency, setCurrency] = useToolCurrency();
   usePageMeta({
     title: "Free money calculators",
-    description: "Free SIP, compound interest, loan EMI, goal, emergency fund, retirement, inflation and 50/30/20 budget calculators.",
+    description: "Free income tax (old vs new regime), SIP, FD, PPF, loan EMI, debt payoff, goal, emergency fund, retirement, inflation and 50/30/20 budget calculators.",
     path: "/tools",
   });
   return (
@@ -673,24 +994,39 @@ export function ToolsHub() {
         </div>
         <CurrencySwitch currency={currency} onChange={setCurrency} />
       </header>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {TOOLS.map((tool) => {
-          const Icon = TOOL_ICONS[tool.slug];
-          return (
-            <Link
-              key={tool.slug}
-              to={`/tools/${tool.slug}`}
-              className="group flex flex-col rounded-panel border border-ink-100 bg-white p-6 transition hover:-translate-y-0.5 hover:border-ink-200 hover:shadow-lift"
-            >
-              <span className="grid h-11 w-11 place-items-center rounded-control bg-ink text-note-bright transition-colors group-hover:bg-note group-hover:text-white">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="mt-5 text-[19px] font-semibold text-ink">{tool.name}</span>
-              <span className="mt-1.5 flex-1 text-[15.5px] leading-relaxed text-ink-600">{tool.description}</span>
-              <span className="figures mt-4 border-t border-ink-100 pt-3 text-[14.5px] leading-relaxed text-ink-500">{toolExample(tool.slug, currency)}</span>
-            </Link>
-          );
-        })}
+      <div className="space-y-12">
+        {TOOL_GROUPS.map((g) => (
+          <section key={g.id} aria-labelledby={`group-${g.id}`}>
+            <div className="mb-5 flex flex-col gap-1 border-b border-ink-100 pb-3 sm:flex-row sm:items-baseline sm:justify-between">
+              <h2 id={`group-${g.id}`} className="text-[26px]">
+                {g.title}
+              </h2>
+              <p className="text-[15.5px] text-ink-500">{g.body}</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {TOOLS.filter((t) => t.group === g.id).map((tool) => {
+                const Icon = TOOL_ICONS[tool.slug];
+                return (
+                  <Link
+                    key={tool.slug}
+                    to={`/tools/${tool.slug}`}
+                    className="group flex flex-col rounded-panel border border-ink-100 bg-white p-6 transition hover:-translate-y-0.5 hover:border-ink-200 hover:shadow-lift"
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-ink text-note-bright transition-colors group-hover:bg-note group-hover:text-white">
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      {tool.inrOnly && <span className="tag bg-marigold-tint text-marigold-dark">India</span>}
+                    </span>
+                    <span className="mt-5 text-[19px] font-semibold text-ink">{tool.name}</span>
+                    <span className="mt-1.5 flex-1 text-[15.5px] leading-relaxed text-ink-600">{tool.description}</span>
+                    <span className="figures mt-4 border-t border-ink-100 pt-3 text-[14.5px] leading-relaxed text-ink-500">{toolExample(tool.slug, toolCurrency(tool, currency))}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       </div>
     </Frame>
   );
@@ -709,6 +1045,7 @@ export function ToolPage() {
   if (!tool) return <Navigate to="/tools" replace />;
 
   const Calc = CALCULATORS[slug];
+  const shownCurrency = toolCurrency(tool, currency);
   const Icon = TOOL_ICONS[slug];
   const lesson = lessonBySlug(tool.lesson);
   const question = COACH_QUESTIONS[slug];
@@ -749,8 +1086,8 @@ export function ToolPage() {
             <p className="mt-2 max-w-prose text-[17px] leading-relaxed text-ink-600">{tool.description}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CurrencySwitch currency={currency} onChange={setCurrency} />
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          {tool.inrOnly ? <span className="chip chip-off py-2">India · rupees</span> : <CurrencySwitch currency={currency} onChange={setCurrency} />}
           <button type="button" onClick={share} className="btn btn-secondary">
             {copied ? <Check className="h-4 w-4 text-note" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
             {copied ? "Link copied" : "Share this result"}
@@ -758,7 +1095,7 @@ export function ToolPage() {
         </div>
       </header>
 
-      <Calc key={currency} currency={currency} />
+      <Calc key={shownCurrency} currency={shownCurrency} />
 
       <section className="mt-12 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="panel p-6 sm:p-8">

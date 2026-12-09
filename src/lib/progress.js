@@ -7,7 +7,7 @@
 // activity calendar.
 //
 // Profile fields used: completedLessonIds, quizScores, xpBonus, activity,
-// daily, stats, savingsGoals, practice, personality, expenses, budget.
+// daily, stats, savingsGoals, practice, personality, scamSpotter, expenses, budget.
 
 import { LESSONS, LEVELS as LESSON_LEVELS, cleanCompleted } from "./lessons";
 import { LESSON_CONTENT } from "./lessonContent";
@@ -21,6 +21,13 @@ export const XP = {
   profile: 100,
   goal: 20,
   personality: 30,
+  scams: 30,
+};
+
+/** Best score in the scam spotter, 0–10, or null if never played. */
+export const scamBest = (profile) => {
+  const n = Number(profile?.scamSpotter?.best);
+  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : null;
 };
 
 /** Capped daily bonuses: XP per action and how many count each day. */
@@ -31,6 +38,7 @@ export const BONUS = {
   coach: { xp: 2, cap: 5 },
   trade: { xp: 5, cap: 3 },
   "goal-deposit": { xp: 10, cap: 1 },
+  "net-worth": { xp: 10, cap: 1 },
 };
 
 export const LEVEL_TABLE = [
@@ -93,7 +101,8 @@ export function totalXp(profile) {
   const prof = profileCompleteness(profile) === 100 ? XP.profile : 0;
   const goals = Math.min(goalsList(profile).length, 5) * XP.goal;
   const personality = profile.personality?.type ? XP.personality : 0;
-  return lessons + quiz + certs + prof + goals + personality + Math.max(0, toNumber(profile.xpBonus));
+  const scams = scamBest(profile) != null ? XP.scams : 0;
+  return lessons + quiz + certs + prof + goals + personality + scams + Math.max(0, toNumber(profile.xpBonus));
 }
 
 export function levelInfo(xp) {
@@ -253,6 +262,7 @@ export function badges(profile) {
     { id: "safety-net", title: "Safety net", body: "Build an emergency fund worth 3 months of costs.", group: "Money", tone: "note", have: Math.floor(efMonths * 10) / 10, need: 3 },
     { id: "first-trade", title: "First trade", body: "Make a trade in your practice portfolio.", group: "Investing", tone: "rose", have: trades, need: 1 },
     { id: "diversified", title: "Diversified", body: "Hold 5 different investments in your practice portfolio.", group: "Investing", tone: "rose", have: holdings, need: 5 },
+    { id: "scam-spotter", title: "Scam spotter", body: "Get 8 or more right in the scam spotter.", group: "You", tone: "rose", have: scamBest(p) ?? 0, need: 8 },
     { id: "self-aware", title: "Know yourself", body: "Take the money personality quiz.", group: "You", tone: "ink", have: p.personality?.type ? 1 : 0, need: 1 },
     { id: "all-about-you", title: "All about you", body: "Complete your profile.", group: "You", tone: "ink", have: profileCompleteness(p), need: 100 },
   ];

@@ -2,7 +2,7 @@
 // Finishing lessons and quizzes happens on each lesson's own page (/learn/:slug).
 
 import { Link } from "react-router-dom";
-import { ArrowRight, Award, GraduationCap, Lock, MessageCircle } from "lucide-react";
+import { ArrowRight, Award, BookA, GraduationCap, Lock, MessageCircle } from "lucide-react";
 import { useSession } from "../lib/session";
 import { LESSONS, LEVELS, LEVEL_INFO, cleanCompleted } from "../lib/lessons";
 import { certificates, QUIZ_PASS, quizScores } from "../lib/progress";
@@ -33,6 +33,11 @@ export default function Lessons() {
       <PageHeader
         title="Lessons"
         description="Eleven short lessons in three tracks. Read the key ideas, pass the quiz, and earn a certificate for each track."
+        actions={
+          <Link to="/glossary" className="btn btn-secondary">
+            <BookA className="h-4 w-4" aria-hidden="true" /> Money glossary
+          </Link>
+        }
       />
 
       {next ? (

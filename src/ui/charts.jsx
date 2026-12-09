@@ -35,6 +35,8 @@ export function GrowthChart({
     { key: "value", name: "Worth", color: "#16775A" },
   ],
   xLabel = (y) => `Year ${y}`,
+  // Axis ticks: years read "Now, 5y, 10y"; anything else (dates) is shown as is.
+  xTick = (y) => (typeof y === "number" ? (y === 0 ? "Now" : `${y}y`) : y),
   fitToData = false,
 }) {
   // fitToData zooms the y-axis onto the values (for balances that move a few
@@ -63,7 +65,7 @@ export function GrowthChart({
             ))}
           </defs>
           <CartesianGrid vertical={false} stroke="#E5E4EC" />
-          <XAxis dataKey="year" tick={TICK} axisLine={false} tickLine={false} minTickGap={24} tickFormatter={(y) => `${y}`} />
+          <XAxis dataKey="year" tick={TICK} axisLine={false} tickLine={false} minTickGap={24} tickFormatter={xTick} />
           <YAxis
             tick={TICK}
             axisLine={false}
