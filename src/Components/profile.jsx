@@ -1,693 +1,386 @@
-import React, { useState, useEffect } from "react";
-import {
-  User,
-  LogOut
-} from 'lucide-react';
-import { db, auth } from "../config/firebase";
-import { doc, getDoc, setDoc } from "firebase/firestore";
-import { onAuthStateChanged } from "firebase/auth";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+// Profile: what the user tells us about their money. Every field is optional.
 
-const Profile = () => {
-  const [formData, setFormData] = useState({
-    // Existing fields
-    name: "",
-    age: "",
-    salary: "",
-    costs: "", // monthly expenses as string/number
-    bigExpenses: [],
-    liabilities: {},
-    currentInvestments: [],
-    savings: "", // "Yes" or "No"
-    savingsAmount: "", // <--- ADDED: store actual numeric savings
-    emergencyFund: "", // "Yes" or "No"
-    emergencyFundAmount: "", // <--- ADDED: store actual numeric EF
-    desiredInvestments: [],
-    insurance: [],
-    goals: "",
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "react-toastify";
+import { Camera, Check, Save, Trash2 } from "lucide-react";
+import { useSession } from "../lib/session";
+import { CURRENCIES } from "../lib/format";
+import { profileCompleteness } from "../lib/money";
+import { cx, Field, PageHeader, Panel, Ring, Segmented, Spinner } from "../ui";
 
-    // NEW optional fields
-    mail: "",
-    phoneNumber: "",
-    profilePhoto: null, // Will store Base64 string
-  });
+const BIG_EXPENSES = ["Education", "Groceries", "Food Delivery", "Clothes", "Transport", "Other"];
+const DEBTS = ["Car Loan", "House Loan", "Education Loan", "Medical Loan", "Other"];
+const INVESTMENTS = ["Stocks", "Bonds", "Crypto", "Gold", "Real Estate", "Other"];
+const INSURANCE = ["Health Insurance", "Life Insurance"];
 
-  const [userId, setUserId] = useState(null);
+const SECTIONS = [
+  { id: "about", label: "About you" },
+  { id: "income", label: "Income and spending" },
+  { id: "safety", label: "Savings and safety net" },
+  { id: "debts", label: "Debts" },
+  { id: "investing", label: "Investing" },
+  { id: "goals", label: "Goals" },
+];
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        setUserId(user.uid);
-        fetchUserData(user.uid);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  const fetchUserData = async (uid) => {
-    try {
-      const userDoc = await getDoc(doc(db, "users", uid));
-      if (userDoc.exists()) {
-        const data = userDoc.data();
-
-        // We only apply cleanArray to fields that are truly arrays (e.g., bigExpenses, currentInvestments, etc.)
-        // For monthly expenses, savingsAmount, and emergencyFundAmount, we treat them as strings/numbers
-        const cleanedData = {
-          ...data,
-          bigExpenses: cleanArray(data.bigExpenses),
-          liabilities: cleanLiabilities(data.liabilities),
-          currentInvestments: cleanArray(data.currentInvestments),
-          desiredInvestments: cleanArray(data.desiredInvestments),
-          insurance: cleanArray(data.insurance),
-        };
-
-        // Safely handle costs, savingsAmount, and emergencyFundAmount
-        // If they're missing or not valid, default to empty string
-        const costsVal =
-          typeof data.costs === "number" || typeof data.costs === "string"
-            ? data.costs
-            : "";
-        const savingsAmountVal =
-          typeof data.savingsAmount === "number" || typeof data.savingsAmount === "string"
-            ? data.savingsAmount
-            : "";
-        const emergencyFundAmountVal =
-          typeof data.emergencyFundAmount === "number" || typeof data.emergencyFundAmount === "string"
-            ? data.emergencyFundAmount
-            : "";
-
-        setFormData({
-          name: cleanedData.name || "",
-          age: cleanedData.age || "",
-          salary: cleanedData.salary || "",
-          costs: costsVal.toString(),
-          bigExpenses: cleanedData.bigExpenses || [],
-          liabilities: cleanedData.liabilities || {},
-          currentInvestments: cleanedData.currentInvestments || [],
-          savings: cleanedData.savings || "",
-          savingsAmount: savingsAmountVal.toString(), // <--- store as string
-          emergencyFund: cleanedData.emergencyFund || "",
-          emergencyFundAmount: emergencyFundAmountVal.toString(), // <--- store as string
-          desiredInvestments: cleanedData.desiredInvestments || [],
-          insurance: cleanedData.insurance || [],
-          goals: cleanedData.goals || "",
-          mail: cleanedData.mail || "",
-          phoneNumber: cleanedData.phoneNumber || "",
-          profilePhoto: cleanedData.profilePhoto || null,
-        });
-
-        toast.success("Profile data loaded successfully!");
-      } else {
-        toast.error("No profile data found.");
-      }
-    } catch (error) {
-      toast.error("Error loading profile data.");
-    }
-  };
-
-  // Helper to clean up single-character entries in array fields
-  const cleanArray = (val) => {
-    if (!Array.isArray(val)) return [];
-    return val.filter((item) => item && item.length > 1);
-  };
-
-  // Helper to clean up liabilities object
-  const cleanLiabilities = (liabilities) => {
-    if (!liabilities || typeof liabilities !== "object") return {};
-    const cleaned = {};
-    for (const key in liabilities) {
-      const val = liabilities[key];
-      if (val && !isNaN(val)) cleaned[key] = val;
-    }
-    return cleaned;
-  };
-
-  // Handle text/number changes
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  // Handle Yes/No (checkbox) for single fields
-  const handleCheckboxChange = (field, value) => {
-    setFormData((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
-  };
-
-  // Handle multiple-choice fields
-  const handleMultipleChoice = (field, option) => {
-    setFormData((prev) => {
-      const updatedChoices = prev[field].includes(option)
-        ? prev[field].filter((item) => item !== option)
-        : [...prev[field], option];
-      return { ...prev, [field]: updatedChoices };
-    });
-  };
-
-  // Liabilities selection
-  const handleLiabilitySelection = (option) => {
-    setFormData((prev) => {
-      const updatedLiabilities = { ...prev.liabilities };
-      if (updatedLiabilities[option] !== undefined) {
-        delete updatedLiabilities[option];
-      } else {
-        updatedLiabilities[option] = "";
-      }
-      return { ...prev, liabilities: updatedLiabilities };
-    });
-  };
-
-  // Liabilities amounts
-  const handleLiabilityAmountChange = (option, value) => {
-    setFormData((prev) => ({
-      ...prev,
-      liabilities: {
-        ...prev.liabilities,
-        [option]: value,
-      },
-    }));
-  };
-
-  // Profile photo upload
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      // Allowed file types: JPEG, PNG, GIF
-      const allowedTypes = ["image/jpeg", "image/png", "image/gif"];
-      if (!allowedTypes.includes(file.type)) {
-        toast.error("Unsupported file format. Please upload a JPEG, PNG, or GIF image.");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        setFormData((prev) => ({
-          ...prev,
-          profilePhoto: reader.result, // store as Base64
-        }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-  
-
-  // Submit form to Firestore with merge option
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (userId) {
-      try {
-        const cleanedLiabilities = cleanLiabilities(formData.liabilities);
-
-        // Build the final object to store in Firestore
-        const cleanedFormData = {
-          ...formData,
-          bigExpenses: cleanArray(formData.bigExpenses),
-          liabilities: cleanedLiabilities,
-          currentInvestments: cleanArray(formData.currentInvestments),
-          desiredInvestments: cleanArray(formData.desiredInvestments),
-          insurance: cleanArray(formData.insurance),
-
-          // Ensure costs is stored as a string or number consistently
-          costs: formData.costs.toString() || "",
-
-          // Make sure we keep savingsAmount and emergencyFundAmount
-          savingsAmount: formData.savingsAmount.toString() || "",
-          emergencyFundAmount: formData.emergencyFundAmount.toString() || "",
-        };
-
-        await setDoc(doc(db, "users", userId), cleanedFormData, { merge: true });
-        toast.success("Profile updated successfully!");
-      } catch (error) {
-        toast.error("Error updating profile.");
-      }
-    } else {
-      toast.error("No user is logged in.");
-    }
-  };
-
-  return (
-    <div className="min-h-screen w-full overflow-auto bg-gradient-to-b from-[#172554] to-[#bae6fd]">
-      <ToastContainer />
-      {/* Main Container with left margin for side navbar */}
-      <div className="max-w-6xl mx-auto p-6">
-        <div className="max-w-5xl mx-auto p-4">
-          {/* Page Title with an icon */}
-          <div className="flex items-center justify-center space-x-3 mb-8">
-            <User className="w-10 h-10 text-white" />
-            <h2 className="text-4xl font-extrabold text-white tracking-wide">
-              Profile
-            </h2>
-          </div>
-
-          {/* Two-column layout: Left = General Info, Right = Form */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Left Column: General Information */}
-            <div className="bg-white shadow-2xl rounded-xl p-6 bg-opacity-90 backdrop-blur-sm">
-              <h3 className="text-2xl font-semibold text-gray-800 mb-6">
-                General Information
-              </h3>
-
-              {/* Profile Photo */}
-              {formData.profilePhoto && (
-                <img
-                  src={formData.profilePhoto}
-                  alt="Profile"
-                  className="w-32 h-32 object-cover rounded-full mb-6 mx-auto shadow-lg"
-                />
-              )}
-
-              {/* Display the data in the left column */}
-              <div className="space-y-4 text-lg text-gray-700 leading-relaxed">
-                <p>
-                  <strong>Name:</strong> {formData.name || "—"}
-                </p>
-                <p>
-                  <strong>Email:</strong> {formData.mail || "—"}
-                </p>
-                <p>
-                  <strong>Phone:</strong> {formData.phoneNumber || "—"}
-                </p>
-                <p>
-                  <strong>Age:</strong> {formData.age || "—"}
-                </p>
-                <p>
-                  <strong>Salary:</strong> {formData.salary || "—"}
-                </p>
-                <p>
-                  <strong>Monthly Costs (Expenses):</strong> {formData.costs || "—"}
-                </p>
-                <p>
-                  <strong>Big Expenses:</strong>{" "}
-                  {Array.isArray(formData.bigExpenses) && formData.bigExpenses.length > 0
-                    ? formData.bigExpenses.join(", ")
-                    : "—"}
-                </p>
-                <p>
-                  <strong>Liabilities:</strong>{" "}
-                  {formData.liabilities && Object.keys(formData.liabilities).length
-                    ? Object.keys(formData.liabilities)
-                        .map((key) => `${key} ($${formData.liabilities[key] || "0"})`)
-                        .join(", ")
-                    : "—"}
-                </p>
-                <p>
-                  <strong>Current Investments:</strong>{" "}
-                  {Array.isArray(formData.currentInvestments) &&
-                  formData.currentInvestments.length > 0
-                    ? formData.currentInvestments.join(", ")
-                    : "—"}
-                </p>
-                <p>
-                  <strong>Desired Investments:</strong>{" "}
-                  {Array.isArray(formData.desiredInvestments) &&
-                  formData.desiredInvestments.length > 0
-                    ? formData.desiredInvestments.join(", ")
-                    : "—"}
-                </p>
-                <p>
-                  <strong>Insurance:</strong>{" "}
-                  {Array.isArray(formData.insurance) && formData.insurance.length > 0
-                    ? formData.insurance.join(", ")
-                    : "—"}
-                </p>
-                <p>
-                  <strong>Savings:</strong> {formData.savings || "—"}
-                </p>
-                {/* Display the numeric savingsAmount */}
-                {formData.savings === "Yes" && (
-                  <p>
-                    <strong>Savings Amount:</strong>{" "}
-                    {formData.savingsAmount || "—"}
-                  </p>
-                )}
-                <p>
-                  <strong>Emergency Fund:</strong> {formData.emergencyFund || "—"}
-                </p>
-                {/* Display the numeric emergencyFundAmount */}
-                {formData.emergencyFund === "Yes" && (
-                  <p>
-                    <strong>Emergency Fund Amount:</strong>{" "}
-                    {formData.emergencyFundAmount || "—"}
-                  </p>
-                )}
-                <p>
-                  <strong>Goals:</strong> {formData.goals || "—"}
-                </p>
-              </div>
-            </div>
-
-            {/* Right Column: Profile Builder Form */}
-            <div className="bg-white shadow-2xl rounded-xl p-6 bg-opacity-90 backdrop-blur-sm">
-              <form onSubmit={handleSubmit}>
-                <h2 className="text-2xl font-semibold text-gray-800 text-center mb-6">
-                  Profile Builder
-                </h2>
-                <p className="text-sm text-gray-600 mb-4">
-                  Every field on this form is optional. Don't share any
-                  information you’re not comfortable with. However, the more
-                  details you provide, the better our recommendations!
-                </p>
-
-                {/* Name */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Name:
-                  </label>
-                  <input
-                    type="text"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    placeholder="Enter your name"
-                    className="block w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-                  />
-                </div>
-
-                {/* Age */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Age:
-                  </label>
-                  <input
-                    type="number"
-                    name="age"
-                    value={formData.age}
-                    onChange={handleChange}
-                    placeholder="Enter your age"
-                    className="block w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-                  />
-                </div>
-
-                {/* Profile Photo Upload */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Profile Photo:
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoUpload}
-                    className="block w-full text-gray-700 text-base"
-                  />
-                </div>
-                
-                {/* Annual Salary */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Annual Salary:
-                  </label>
-                  <input
-                    type="number"
-                    name="salary"
-                    value={formData.salary}
-                    onChange={handleChange}
-                    placeholder="Enter your salary"
-                    className="block w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-                  />
-                </div>
-
-                {/* Monthly Expenses */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Monthly Expenses:
-                  </label>
-                  <input
-                    type="number"
-                    name="costs"
-                    value={formData.costs}
-                    onChange={handleChange}
-                    placeholder="Approximate monthly costs"
-                    className="block w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-                  />
-                </div>
-
-                {/* Big Expenses */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Big Expenses:
-                  </label>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {["Education", "Groceries", "Food Delivery", "Clothes", "Transport", "Other"].map(
-                      (option) => (
-                        <button
-                          type="button"
-                          key={option}
-                          onClick={() => handleMultipleChoice("bigExpenses", option)}
-                          className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
-                            formData.bigExpenses.includes(option)
-                              ? "bg-blue-600 text-white"
-                              : "bg-gray-300 text-gray-700 hover:bg-blue-500"
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-
-                {/* Liabilities */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Liabilities/Debts:
-                  </label>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {["Car Loan", "House Loan", "Education Loan", "Medical Loan", "Other"].map(
-                      (option) => (
-                        <button
-                          type="button"
-                          key={option}
-                          onClick={() => handleLiabilitySelection(option)}
-                          className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
-                            formData.liabilities[option] !== undefined
-                              ? "bg-blue-600 text-white"
-                              : "bg-gray-300 text-gray-700 hover:bg-blue-500"
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      )
-                    )}
-                  </div>
-                  <div className="mt-2">
-                    {Object.keys(formData.liabilities).map(
-                      (option) =>
-                        formData.liabilities[option] !== undefined && (
-                          <div key={option} className="mt-2">
-                            <label className="block font-medium text-gray-700">
-                              {option}:
-                            </label>
-                            <input
-                              type="number"
-                              placeholder={`Enter amount for ${option}`}
-                              value={formData.liabilities[option]}
-                              onChange={(e) =>
-                                handleLiabilityAmountChange(option, e.target.value)
-                              }
-                              className="mt-1 p-2 w-full border border-gray-300 rounded"
-                            />
-                          </div>
-                        )
-                    )}
-                  </div>
-                </div>
-
-                {/* Current Investments */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Current Investments:
-                  </label>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {["Stocks", "Bonds", "Crypto", "Gold", "Real Estate", "Other"].map(
-                      (option) => (
-                        <button
-                          type="button"
-                          key={option}
-                          onClick={() => handleMultipleChoice("currentInvestments", option)}
-                          className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
-                            formData.currentInvestments.includes(option)
-                              ? "bg-blue-600 text-white"
-                              : "bg-gray-300 text-gray-700 hover:bg-blue-500"
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-
-                {/* Desired Investments */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Desired Investments:
-                  </label>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {["Stocks", "Bonds", "Crypto", "Gold", "Real Estate", "Other"].map(
-                      (option) => (
-                        <button
-                          type="button"
-                          key={option}
-                          onClick={() => handleMultipleChoice("desiredInvestments", option)}
-                          className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
-                            formData.desiredInvestments.includes(option)
-                              ? "bg-blue-600 text-white"
-                              : "bg-gray-300 text-gray-700 hover:bg-blue-500"
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-
-                {/* Insurance */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Insurance:
-                  </label>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {["Health Insurance", "Life Insurance"].map((option) => (
-                      <button
-                        type="button"
-                        key={option}
-                        onClick={() => handleMultipleChoice("insurance", option)}
-                        className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
-                          formData.insurance.includes(option)
-                            ? "bg-blue-600 text-white"
-                            : "bg-gray-300 text-gray-700 hover:bg-blue-500"
-                        }`}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Savings */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Do you have savings?
-                  </label>
-                  <div className="flex items-center gap-4 mt-1">
-                    <label className="flex items-center">
-                      <input
-                        type="checkbox"
-                        name="savings"
-                        checked={formData.savings === "Yes"}
-                        onChange={() => handleCheckboxChange("savings", "Yes")}
-                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                      />
-                      <span className="ml-2 text-gray-800">Yes</span>
-                    </label>
-                    <label className="flex items-center">
-                      <input
-                        type="checkbox"
-                        name="savings"
-                        checked={formData.savings === "No"}
-                        onChange={() => handleCheckboxChange("savings", "No")}
-                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                      />
-                      <span className="ml-2 text-gray-800">No</span>
-                    </label>
-                  </div>
-                  {/* If user says "Yes", show the numeric field for the amount */}
-                  {formData.savings === "Yes" && (
-                    <input
-                      type="number"
-                      placeholder="Enter savings amount"
-                      value={formData.savingsAmount}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          savingsAmount: e.target.value,
-                        })
-                      }
-                      className="mt-2 p-2 w-full border border-gray-300 rounded"
-                    />
-                  )}
-                </div>
-
-                {/* Emergency Fund */}
-                <div className="mb-4">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Do you have an Emergency Fund?
-                  </label>
-                  <div className="flex items-center gap-4 mt-1">
-                    <label className="flex items-center">
-                      <input
-                        type="checkbox"
-                        name="emergencyFund"
-                        checked={formData.emergencyFund === "Yes"}
-                        onChange={() => handleCheckboxChange("emergencyFund", "Yes")}
-                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                      />
-                      <span className="ml-2 text-gray-800">Yes</span>
-                    </label>
-                    <label className="flex items-center">
-                      <input
-                        type="checkbox"
-                        name="emergencyFund"
-                        checked={formData.emergencyFund === "No"}
-                        onChange={() => handleCheckboxChange("emergencyFund", "No")}
-                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                      />
-                      <span className="ml-2 text-gray-800">No</span>
-                    </label>
-                  </div>
-                  {/* If user says "Yes", show the numeric field for the amount */}
-                  {formData.emergencyFund === "Yes" && (
-                    <input
-                      type="number"
-                      placeholder="Enter emergency fund amount"
-                      value={formData.emergencyFundAmount}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          emergencyFundAmount: e.target.value,
-                        })
-                      }
-                      className="mt-2 p-2 w-full border border-gray-300 rounded"
-                    />
-                  )}
-                </div>
-
-                {/* Goals */}
-                <div className="mb-6">
-                  <label className="block font-medium text-gray-700 mb-1 text-base">
-                    Financial Goals:
-                  </label>
-                  <input
-                    type="text"
-                    name="goals"
-                    value={formData.goals}
-                    onChange={handleChange}
-                    placeholder="Enter your goals"
-                    className="block w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-                  />
-                </div>
-
-                {/* Save Profile Button */}
-                <button
-                  type="submit"
-                  className="w-full flex items-center justify-center gap-2 py-3 rounded-md bg-blue-600 text-white text-base font-semibold hover:bg-blue-700 transition-colors"
-                >
-                  <LogOut className="w-5 h-5" />
-                  Save Profile
-                </button>
-              </form>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+const EMPTY = {
+  name: "",
+  age: "",
+  currency: "",
+  salary: "",
+  costs: "",
+  bigExpenses: [],
+  liabilities: {},
+  currentInvestments: [],
+  savings: "",
+  savingsAmount: "",
+  emergencyFund: "",
+  emergencyFundAmount: "",
+  desiredInvestments: [],
+  insurance: [],
+  goals: "",
+  mail: "",
+  phoneNumber: "",
+  profilePhoto: null,
 };
 
-export default Profile;
+const str = (v) => (typeof v === "number" || typeof v === "string" ? String(v) : "");
+const cleanArray = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.length > 1) : []);
+const cleanDebts = (obj) => {
+  if (!obj || typeof obj !== "object") return {};
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== "" && v !== null && !Number.isNaN(Number(v))).map(([k, v]) => [k, str(v)]));
+};
+
+function fromProfile(p) {
+  return {
+    ...EMPTY,
+    name: p.name || "",
+    age: str(p.age),
+    currency: p.currency || "",
+    salary: str(p.salary),
+    costs: str(p.costs),
+    bigExpenses: cleanArray(p.bigExpenses),
+    liabilities: p.liabilities && typeof p.liabilities === "object" ? Object.fromEntries(Object.entries(p.liabilities).map(([k, v]) => [k, str(v)])) : {},
+    currentInvestments: cleanArray(p.currentInvestments),
+    savings: p.savings || "",
+    savingsAmount: str(p.savingsAmount),
+    emergencyFund: p.emergencyFund || "",
+    emergencyFundAmount: str(p.emergencyFundAmount),
+    desiredInvestments: cleanArray(p.desiredInvestments),
+    insurance: cleanArray(p.insurance),
+    goals: p.goals || "",
+    mail: p.mail || "",
+    phoneNumber: p.phoneNumber || "",
+    profilePhoto: p.profilePhoto || null,
+  };
+}
+
+/** Shrink a photo to a 256px square JPEG so it fits comfortably in the profile. */
+function resizePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const size = 256;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      const side = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That image couldn't be read."));
+    };
+    img.src = url;
+  });
+}
+
+function Chips({ options, selected, onToggle, label }) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+      {options.map((opt) => {
+        const on = selected.includes(opt);
+        return (
+          <button key={opt} type="button" aria-pressed={on} onClick={() => onToggle(opt)} className={cx("chip", on ? "chip-on" : "chip-off")}>
+            {on && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />}
+            {opt}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Section({ id, title, description, children }) {
+  return (
+    <Panel id={id} className="scroll-mt-24 p-6 sm:p-8">
+      <h2 className="font-sans text-lg font-semibold tracking-normal">{title}</h2>
+      {description && <p className="mt-1 text-[15px] text-ink-500">{description}</p>}
+      <div className="mt-6 space-y-6">{children}</div>
+    </Panel>
+  );
+}
+
+export default function Profile() {
+  const { user, profile, profileLoading, updateProfile } = useSession();
+  const initial = useMemo(() => fromProfile(profile), [profile]);
+  const [form, setForm] = useState(initial);
+  const [saving, setSaving] = useState(false);
+
+  // Load the saved profile once it arrives.
+  useEffect(() => {
+    if (!profileLoading) setForm(fromProfile(profile));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileLoading]);
+
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const completeness = profileCompleteness(form);
+  const money = form.currency || "USD";
+
+  const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
+  const onInput = (e) => set(e.target.name, e.target.value);
+  const toggle = (field, option) =>
+    setForm((f) => ({ ...f, [field]: f[field].includes(option) ? f[field].filter((x) => x !== option) : [...f[field], option] }));
+  const toggleDebt = (option) =>
+    setForm((f) => {
+      const next = { ...f.liabilities };
+      if (option in next) delete next[option];
+      else next[option] = "";
+      return { ...f, liabilities: next };
+    });
+
+  const onPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) {
+      toast.error("Use a JPEG, PNG, GIF or WebP image.");
+      return;
+    }
+    try {
+      set("profilePhoto", await resizePhoto(file));
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const save = async (e) => {
+    e?.preventDefault();
+    setSaving(true);
+    try {
+      const patch = {
+        ...form,
+        bigExpenses: cleanArray(form.bigExpenses),
+        currentInvestments: cleanArray(form.currentInvestments),
+        desiredInvestments: cleanArray(form.desiredInvestments),
+        insurance: cleanArray(form.insurance),
+        liabilities: cleanDebts(form.liabilities),
+        savingsAmount: form.savings === "Yes" ? form.savingsAmount : "",
+        emergencyFundAmount: form.emergencyFund === "Yes" ? form.emergencyFundAmount : "",
+        currency: form.currency || "USD",
+      };
+      await updateProfile(patch);
+      setForm(fromProfile(patch));
+      toast.success("Profile saved");
+    } catch (err) {
+      toast.error(err.message || "Your profile couldn't be saved. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (profileLoading) {
+    return (
+      <div className="flex items-center gap-3 text-ink-500">
+        <Spinner /> Loading your profile
+      </div>
+    );
+  }
+
+  const displayName = form.name || user?.displayName || "Your profile";
+  const initials = displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  const amountLabel = (text) => `${text} (${money})`;
+
+  return (
+    <>
+      <PageHeader
+        title="Profile"
+        description="Everything here is optional, and only used to tailor your action plan and the coach's answers. Share only what you're comfortable with."
+      />
+
+      <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
+        {/* Summary */}
+        <aside className="lg:sticky lg:top-8 lg:self-start">
+          <div className="flex items-center gap-4 lg:flex-col lg:items-start">
+            <div className="relative">
+              {form.profilePhoto ? (
+                <img src={form.profilePhoto} alt="" className="h-24 w-24 rounded-full object-cover" />
+              ) : (
+                <span className="grid h-24 w-24 place-items-center rounded-full bg-lavender font-display text-3xl text-white">{initials}</span>
+              )}
+              <label className="absolute -bottom-1 -right-1 grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-ink-100 bg-white text-ink-700 shadow-lift hover:text-ink">
+                <Camera className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">Upload a photo</span>
+                <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" className="sr-only" onChange={onPhoto} />
+              </label>
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-display text-2xl">{displayName}</p>
+              <p className="truncate text-sm text-ink-500">{user?.email}</p>
+              {form.profilePhoto && (
+                <button type="button" onClick={() => set("profilePhoto", null)} className="mt-1 inline-flex items-center gap-1 text-sm text-ink-500 hover:text-rose">
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove photo
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-center gap-3 rounded-panel border border-ink-100 bg-white p-4">
+            <Ring value={completeness / 100} size={48} stroke={5} tone={completeness === 100 ? "note" : "lavender"} label={`Profile ${completeness}% complete`}>
+              <span className="figures text-[13px] font-semibold">{completeness}%</span>
+            </Ring>
+            <p className="text-sm text-ink-700">
+              {completeness === 100 ? "Complete. Your plan uses all of it." : "The more you add, the more specific your plan gets."}
+            </p>
+          </div>
+
+          <nav className="mt-6 hidden lg:block" aria-label="Profile sections">
+            <ul className="space-y-1 text-[15px]">
+              {SECTIONS.map((s) => (
+                <li key={s.id}>
+                  <a href={`#${s.id}`} className="block rounded-control px-3 py-1.5 text-ink-500 hover:bg-white hover:text-ink">
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+
+        {/* Form */}
+        <form onSubmit={save} className="space-y-6 pb-28">
+          <Section id="about" title="About you">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Name" htmlFor="name">
+                <input id="name" name="name" className="field" value={form.name} onChange={onInput} autoComplete="name" />
+              </Field>
+              <Field label="Age" htmlFor="age">
+                <input id="age" name="age" inputMode="numeric" className="field figures" value={form.age} onChange={onInput} />
+              </Field>
+              <Field label="Currency" htmlFor="currency" hint="Used for every amount in Finfluent.">
+                <select id="currency" name="currency" className="field" value={form.currency || "USD"} onChange={onInput}>
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <details className="group rounded-control border border-ink-100 px-4 py-3">
+              <summary className="cursor-pointer text-[15px] font-semibold text-ink-700">Contact details</summary>
+              <div className="mt-4 grid gap-5 sm:grid-cols-2">
+                <Field label="Contact email" htmlFor="mail">
+                  <input id="mail" name="mail" type="email" className="field" value={form.mail} onChange={onInput} autoComplete="email" />
+                </Field>
+                <Field label="Phone" htmlFor="phoneNumber">
+                  <input id="phoneNumber" name="phoneNumber" type="tel" className="field" value={form.phoneNumber} onChange={onInput} autoComplete="tel" />
+                </Field>
+              </div>
+              <p className="field-hint">Never sent to the AI coach.</p>
+            </details>
+          </Section>
+
+          <Section id="income" title="Income and spending">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label={amountLabel("Yearly income")} htmlFor="salary" hint="Before tax, from all jobs.">
+                <input id="salary" name="salary" inputMode="decimal" className="field figures" value={form.salary} onChange={onInput} />
+              </Field>
+              <Field label={amountLabel("Typical monthly costs")} htmlFor="costs" hint="Rent, food, bills and other regular spending.">
+                <input id="costs" name="costs" inputMode="decimal" className="field figures" value={form.costs} onChange={onInput} />
+              </Field>
+            </div>
+            <Field label="Where does most of your money go?">
+              <Chips label="Biggest expenses" options={BIG_EXPENSES} selected={form.bigExpenses} onToggle={(o) => toggle("bigExpenses", o)} />
+            </Field>
+          </Section>
+
+          <Section id="safety" title="Savings and safety net">
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div>
+                <p className="field-label">Do you have savings?</p>
+                <Segmented label="Do you have savings?" value={form.savings} onChange={(v) => set("savings", v)} options={[{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }]} />
+                {form.savings === "Yes" && (
+                  <Field label={amountLabel("Amount saved")} htmlFor="savingsAmount" className="mt-4">
+                    <input id="savingsAmount" name="savingsAmount" inputMode="decimal" className="field figures" value={form.savingsAmount} onChange={onInput} />
+                  </Field>
+                )}
+              </div>
+              <div>
+                <p className="field-label">Do you have an emergency fund?</p>
+                <Segmented label="Do you have an emergency fund?" value={form.emergencyFund} onChange={(v) => set("emergencyFund", v)} options={[{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }]} />
+                {form.emergencyFund === "Yes" && (
+                  <Field label={amountLabel("Emergency fund")} htmlFor="emergencyFundAmount" className="mt-4" hint="Money kept aside only for surprises.">
+                    <input id="emergencyFundAmount" name="emergencyFundAmount" inputMode="decimal" className="field figures" value={form.emergencyFundAmount} onChange={onInput} />
+                  </Field>
+                )}
+              </div>
+            </div>
+            <Field label="Insurance you have">
+              <Chips label="Insurance" options={INSURANCE} selected={form.insurance} onToggle={(o) => toggle("insurance", o)} />
+            </Field>
+          </Section>
+
+          <Section id="debts" title="Debts" description="Pick any loans you're repaying and how much is left on each.">
+            <Chips label="Debts" options={DEBTS} selected={Object.keys(form.liabilities)} onToggle={toggleDebt} />
+            {Object.keys(form.liabilities).length > 0 && (
+              <div className="grid gap-5 sm:grid-cols-2">
+                {Object.keys(form.liabilities).map((debt) => (
+                  <Field key={debt} label={amountLabel(`${debt} left to repay`)} htmlFor={`debt-${debt}`} hint={form.liabilities[debt] === "" ? "Add an amount to save this debt." : undefined}>
+                    <input
+                      id={`debt-${debt}`}
+                      inputMode="decimal"
+                      className="field figures"
+                      value={form.liabilities[debt]}
+                      onChange={(e) => setForm((f) => ({ ...f, liabilities: { ...f.liabilities, [debt]: e.target.value } }))}
+                    />
+                  </Field>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          <Section id="investing" title="Investing">
+            <Field label="What do you invest in now?">
+              <Chips label="Current investments" options={INVESTMENTS} selected={form.currentInvestments} onToggle={(o) => toggle("currentInvestments", o)} />
+            </Field>
+            <Field label="What would you like to learn about?">
+              <Chips label="Investments to learn about" options={INVESTMENTS} selected={form.desiredInvestments} onToggle={(o) => toggle("desiredInvestments", o)} />
+            </Field>
+          </Section>
+
+          <Section id="goals" title="Goals">
+            <Field label="What are you saving or planning for?" htmlFor="goals" hint="For example: a laptop by June, a deposit for a flat, or retiring at 55.">
+              <textarea id="goals" name="goals" rows={3} className="field resize-y" value={form.goals} onChange={onInput} maxLength={600} />
+            </Field>
+          </Section>
+
+          {/* Save bar */}
+          <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-ink-100 bg-white/95 backdrop-blur lg:bottom-0 lg:left-64">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8 lg:px-10">
+              <p className="text-sm text-ink-500" aria-live="polite">
+                {dirty ? "You have unsaved changes." : "All changes saved."}
+              </p>
+              <button type="submit" disabled={saving || !dirty} className="btn btn-primary">
+                {saving ? <Spinner /> : <Save className="h-4 w-4" aria-hidden="true" />} Save profile
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+}
