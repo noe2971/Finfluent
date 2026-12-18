@@ -8,7 +8,7 @@ import { FaInstagram } from "react-icons/fa";
 import { Logo } from "../ui/Guilloche";
 import { cx } from "../ui";
 import { TOOLS } from "../lib/tools";
-import { LESSONS } from "../lib/lessons";
+import { COURSE } from "../lib/lessons";
 
 const FOOTER_TOOLS = ["sip-calculator", "income-tax-calculator", "emi-calculator", "fd-calculator", "ppf-calculator", "debt-payoff-calculator", "retirement-calculator", "budget-planner"];
 
@@ -131,7 +131,7 @@ export function SiteFooter() {
         <div>
           <p className={heading}>Lessons</p>
           <ul className="space-y-2">
-            {LESSONS.slice(0, 8).map((l) => (
+            {COURSE.slice(0, 8).map((l) => (
               <li key={l.slug}>
                 <Link to={`/learn/${l.slug}`} className={item}>
                   {l.title}

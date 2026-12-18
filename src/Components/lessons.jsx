@@ -4,17 +4,16 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Award, BookA, GraduationCap, Lock, MessageCircle } from "lucide-react";
 import { useSession } from "../lib/session";
-import { LESSONS, LEVELS, LEVEL_INFO, cleanCompleted } from "../lib/lessons";
+import { COURSE, LESSONS, LEVELS, LEVEL_INFO, cleanCompleted } from "../lib/lessons";
 import { certificates, QUIZ_PASS, quizScores } from "../lib/progress";
-import { LESSON_CONTENT } from "../lib/lessonContent";
 import { LessonCard } from "./learn";
 import { Medallion } from "../ui/Guilloche";
 import { PageHeader, ProgressBar } from "../ui";
 
 function nextLesson(done, scores) {
   return (
-    LESSONS.find((l) => !done.has(l.id)) ??
-    LESSONS.find((l) => LESSON_CONTENT[l.id] && (scores[l.id] ?? 0) < QUIZ_PASS) ??
+    COURSE.find((l) => !done.has(l.id)) ??
+    COURSE.find((l) => (scores[l.id] ?? 0) < QUIZ_PASS) ??
     null
   );
 }
@@ -32,7 +31,7 @@ export default function Lessons() {
     <>
       <PageHeader
         title="Lessons"
-        description="Eleven short lessons in three tracks. Read the key ideas, pass the quiz, and earn a certificate for each track."
+        description={`${LESSONS.length} interactive lessons in three tracks, from your first budget to valuing a company. Pass each quiz to earn a certificate for the track.`}
         actions={
           <Link to="/glossary" className="btn btn-secondary">
             <BookA className="h-4 w-4" aria-hidden="true" /> Money glossary
@@ -102,7 +101,7 @@ export default function Lessons() {
               <p className="text-[15.5px] text-ink-500">{LEVEL_INFO[level]}</p>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {LESSONS.filter((l) => l.level === level).map((lesson) => (
+              {COURSE.filter((l) => l.level === level).map((lesson) => (
                 <LessonCard key={lesson.id} lesson={lesson} done={done.has(lesson.id)} score={scores[lesson.id]} />
               ))}
             </div>

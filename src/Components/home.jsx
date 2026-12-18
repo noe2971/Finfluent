@@ -1,10 +1,10 @@
 // The public landing page.
 
 import { Link } from "react-router-dom";
-import { Award, Check, ChevronDown, Users } from "lucide-react";
+import { ArrowRight, Award, Check, ChevronDown, Users } from "lucide-react";
 import { MoireField, Medallion, Rosette } from "../ui/Guilloche";
 import { cx, Ring } from "../ui";
-import { LESSONS, LEVELS, LEVEL_INFO } from "../lib/lessons";
+import { COURSE, LESSONS, LEVELS, LEVEL_INFO } from "../lib/lessons";
 import { TOOLS, toolCurrency, toolExample } from "../lib/tools";
 import { TYPES, TYPE_ORDER } from "../lib/personality";
 import { usePageMeta } from "../lib/meta";
@@ -245,8 +245,8 @@ function LessonsSection() {
     <section id="lessons" className="mx-auto max-w-7xl scroll-mt-8 px-5 py-20 sm:px-8 lg:py-28">
       <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <SectionHeading title="Start learning now. No account needed.">
-          Eleven lessons, from what a share is to how retirement accounts work. Each has a two-minute summary and a three-question
-          quiz.
+          {LESSONS.length} interactive lessons, from your first budget to valuing a company. Each has worked examples, hands-on
+          calculators, practice questions and a short quiz.
         </SectionHeading>
         <div className="flex items-center gap-4 rounded-panel border border-ink-100 bg-white p-4 pr-6">
           <Ring value={completed.length / LESSONS.length} size={56} tone="lavender" label={`${completed.length} of ${LESSONS.length} lessons done`}>
@@ -267,7 +267,7 @@ function LessonsSection() {
             <h3 className="text-[26px]">{level}</h3>
             <p className="mt-1.5 text-[15px] leading-relaxed text-ink-500">{LEVEL_INFO[level]}</p>
             <ul className="mt-5 divide-y divide-ink-100 border-t border-ink-100">
-              {LESSONS.filter((l) => l.level === level).map((lesson) => (
+              {COURSE.filter((l) => l.level === level).slice(0, 6).map((lesson) => (
                 <li key={lesson.id}>
                   <Link to={`/learn/${lesson.slug}`} className="group flex items-center gap-3 py-3.5">
                     <span
@@ -284,6 +284,9 @@ function LessonsSection() {
                 </li>
               ))}
             </ul>
+            <Link to={`/learn#level-${level}`} className="mt-4 inline-flex items-center gap-1 text-[15px] font-semibold text-lavender-dark hover:underline">
+              All {COURSE.filter((l) => l.level === level).length} {level.toLowerCase()} lessons <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
         ))}
       </div>

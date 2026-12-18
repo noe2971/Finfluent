@@ -22,6 +22,7 @@ const Lessons = lazy(() => import("./Components/lessons"));
 const Health = lazy(() => import("./Components/health"));
 const Livestocks = lazy(() => import("./Components/livestocks"));
 const ETF = lazy(() => import("./Components/ETF"));
+const Explore = lazy(() => import("./Components/explore"));
 const ToolsHub = lazy(() => import("./Components/tools").then((m) => ({ default: m.ToolsHub })));
 const ToolPage = lazy(() => import("./Components/tools").then((m) => ({ default: m.ToolPage })));
 const LearnHub = lazy(() => import("./Components/learn").then((m) => ({ default: m.LearnHub })));
@@ -161,6 +162,7 @@ function AppRoutes() {
           <Route path="/health" element={<Health />} />
           <Route path="/livestocks" element={<Livestocks />} />
           <Route path="/etfs" element={<ETF />} />
+          <Route path="/explore" element={<Explore />} />
           <Route path="/tools" element={<ToolsHub />} />
           <Route path="/tools/:slug" element={<ToolPage />} />
           <Route path="/learn" element={<Navigate to="/lessons" replace />} />

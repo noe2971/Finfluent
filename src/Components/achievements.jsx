@@ -22,7 +22,7 @@ import {
   streak as streakOf,
   totalXp,
 } from "../lib/progress";
-import { LESSONS, cleanCompleted } from "../lib/lessons";
+import { COURSE, cleanCompleted } from "../lib/lessons";
 import { formatDate, todayISO } from "../lib/format";
 import { profileCompleteness } from "../lib/money";
 import { SITE_URL } from "../lib/meta";
@@ -364,7 +364,7 @@ function CertificatePreview({ level, name, locked }) {
 function CertificateCard({ cert, name, uid, date, scores, done }) {
   const [busy, setBusy] = useState(false);
   const id = certificateId(uid || "guest", cert.level);
-  const lessons = LESSONS.filter((l) => l.level === cert.level);
+  const lessons = COURSE.filter((l) => l.level === cert.level);
   const next = lessons.find((l) => !done.has(l.id) || (scores[l.id] ?? 0) < QUIZ_PASS);
   const ready = cert.earned && name;
 

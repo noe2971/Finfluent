@@ -3,31 +3,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Award,
-  BookA,
-  BookOpen,
-  CalendarCheck,
-  CornerDownLeft,
-  Fingerprint,
-  GraduationCap,
-  HeartPulse,
-  LayoutDashboard,
-  Layers,
-  LineChart,
-  MessageCircle,
-  PiggyBank,
-  Scale,
-  Plus,
-  Search,
-  ShieldAlert,
-  Target,
-  TrendingUp,
-  UserRound,
-  Wallet,
-} from "lucide-react";
+import { Award, BookA, BookOpen, CalendarCheck, Compass, CornerDownLeft, Fingerprint, GraduationCap, HeartPulse, Layers, LayoutDashboard, LineChart, MessageCircle, PiggyBank, Plus, Scale, Search, ShieldAlert, Target, TrendingUp, UserRound, Wallet } from "lucide-react";
 import { TOOLS } from "../lib/tools";
-import { LESSONS } from "../lib/lessons";
+import { COURSE } from "../lib/lessons";
 import { TOOL_ICONS } from "./icons";
 import { cx } from "../ui";
 
@@ -45,6 +23,7 @@ const COMMANDS = [
   { group: "Pages", label: "Calculators", to: "/tools", icon: BookOpen, keywords: "tools calculator" },
   { group: "Pages", label: "Achievements", to: "/achievements", icon: Award, keywords: "xp level badges certificates streak" },
   { group: "Pages", label: "Money personality", to: "/personality", icon: Fingerprint, keywords: "quiz type" },
+  { group: "Pages", label: "Explore investments", to: "/explore", icon: Compass, keywords: "asset classes compare bonds gold crypto reits fd ppf mutual funds" },
   { group: "Pages", label: "Practice portfolio", to: "/practice", icon: TrendingUp, keywords: "paper trading invest" },
   { group: "Pages", label: "Stocks", to: "/livestocks", icon: LineChart, keywords: "shares research" },
   { group: "Pages", label: "ETFs", to: "/etfs", icon: Layers, keywords: "index funds research" },
@@ -53,7 +32,7 @@ const COMMANDS = [
   { group: "Pages", label: "Glossary", to: "/glossary", icon: BookA, keywords: "words terms meaning definition" },
   { group: "Pages", label: "Profile", to: "/profile", icon: UserRound, keywords: "account settings currency" },
   ...TOOLS.map((t) => ({ group: "Calculators", label: t.name, to: `/tools/${t.slug}`, icon: TOOL_ICONS[t.slug] ?? BookOpen, keywords: t.short })),
-  ...LESSONS.map((l) => ({ group: "Lessons", label: l.title, to: `/learn/${l.slug}`, icon: GraduationCap, keywords: `${l.level} lesson` })),
+  ...COURSE.map((l) => ({ group: "Lessons", label: l.title, to: `/learn/${l.slug}`, icon: GraduationCap, keywords: `${l.level} lesson` })),
 ];
 
 const GROUP_ORDER = ["Actions", "Pages", "Calculators", "Lessons"];

@@ -47,10 +47,10 @@ function vercelApiInDev() {
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   // Give the local /api functions the server-only keys from .env
-  // (OPENAI_API_KEY, OPENAI_MODEL, ALPHAVANTAGE_API_KEY). These are NOT exposed to the browser:
+  // (OPENAI_API_KEY, OPENAI_MODEL, ALPHAVANTAGE_API_KEY, FINNHUB_API_KEY). These are NOT exposed to the browser:
   // only VITE_* variables reach client code.
   const env = loadEnv(mode, process.cwd(), '')
-  for (const key of ['OPENAI_API_KEY', 'OPENAI_MODEL', 'ALPHAVANTAGE_API_KEY']) {
+  for (const key of ['OPENAI_API_KEY', 'OPENAI_MODEL', 'ALPHAVANTAGE_API_KEY', 'FINNHUB_API_KEY']) {
     if (env[key] && !process.env[key]) process.env[key] = env[key]
   }
 

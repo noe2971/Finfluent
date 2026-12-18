@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  Compass,
   Award,
   Calculator,
   Fingerprint,
@@ -61,6 +62,7 @@ const NAV = [
   {
     heading: "Invest",
     items: [
+      { to: "/explore", label: "Explore investments", icon: Compass },
       { to: "/practice", label: "Practice portfolio", icon: TrendingUp },
       { to: "/livestocks", label: "Stocks", icon: LineChart },
       { to: "/etfs", label: "ETFs", icon: Layers },

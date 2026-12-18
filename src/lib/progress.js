@@ -10,7 +10,6 @@
 // daily, stats, savingsGoals, practice, personality, scamSpotter, expenses, budget.
 
 import { LESSONS, LEVELS as LESSON_LEVELS, cleanCompleted } from "./lessons";
-import { LESSON_CONTENT } from "./lessonContent";
 import { profileCompleteness, monthlyCosts } from "./money";
 import { toNumber, todayISO } from "./format";
 
@@ -280,4 +279,4 @@ export function certificateId(uid, level) {
 }
 
 /** Lesson ids that still need a passing quiz score. */
-export const quizzesLeft = (profile) => LESSONS.filter((l) => (quizScores(profile)[l.id] ?? 0) < QUIZ_PASS && LESSON_CONTENT[l.id]);
+export const quizzesLeft = (profile) => LESSONS.filter((l) => (quizScores(profile)[l.id] ?? 0) < QUIZ_PASS);

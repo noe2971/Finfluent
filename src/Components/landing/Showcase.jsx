@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Flame, Sparkles, X } from "lucide-react";
-import { ALL_QUESTIONS, questionForDay } from "../../lib/lessonContent";
+import { ALL_QUESTIONS, questionForDay } from "../../lib/quizzes";
 import { LESSONS } from "../../lib/lessons";
 import { formatMoney, todayISO } from "../../lib/format";
 import { cx } from "../../ui";

@@ -27,8 +27,8 @@ import { useRewards } from "../lib/rewards";
 import { ask, aiErrorMessage } from "../lib/ai";
 import { firstName, formatDate, formatMoney, greeting, hasNumber, toNumber, parseDate, todayISO } from "../lib/format";
 import { profileCompleteness, profileForAI, spendingByCategory, categoryOf, CATEGORY_COLORS } from "../lib/money";
-import { LESSONS, cleanCompleted } from "../lib/lessons";
-import { LESSON_CONTENT, questionForDay } from "../lib/lessonContent";
+import { COURSE, LESSONS, cleanCompleted } from "../lib/lessons";
+import { questionForDay } from "../lib/quizzes";
 import { dailyState, goalsList, levelInfo, quizScores, QUIZ_PASS, streak as streakOf, totalXp } from "../lib/progress";
 import { moneyScore, expensesInMonth } from "../lib/score";
 import { goalStatus, GOAL_ICONS } from "./goals";
@@ -476,7 +476,7 @@ function PracticePanel({ profile }) {
 function LearningPanel({ profile }) {
   const done = cleanCompleted(profile.completedLessonIds);
   const scores = quizScores(profile);
-  const next = LESSONS.find((l) => !done.includes(l.id)) ?? LESSONS.find((l) => LESSON_CONTENT[l.id] && (scores[l.id] ?? 0) < QUIZ_PASS);
+  const next = COURSE.find((l) => !done.includes(l.id)) ?? COURSE.find((l) => (scores[l.id] ?? 0) < QUIZ_PASS);
   return (
     <Panel className="flex flex-col p-6">
       <PanelTitle
