@@ -1,18 +1,18 @@
 // The public landing page.
 
 import { Link } from "react-router-dom";
-import { Award, Check, ChevronDown, Users } from "lucide-react";
-import videoSample from "../config/video.mp4";
+import { ArrowRight, Award, Check, ChevronDown, Users } from "lucide-react";
 import { MoireField, Medallion, Rosette } from "../ui/Guilloche";
 import { cx, Ring } from "../ui";
-import { LESSONS, LEVELS, LEVEL_INFO } from "../lib/lessons";
-import { TOOLS, toolExample } from "../lib/tools";
+import { COURSE, LESSONS, LEVELS, LEVEL_INFO } from "../lib/lessons";
+import { TOOLS, toolCurrency, toolExample } from "../lib/tools";
 import { TYPES, TYPE_ORDER } from "../lib/personality";
 import { usePageMeta } from "../lib/meta";
 import { useVisitorCurrency, useVisitorLessons } from "../lib/visitor";
 import { SiteFooter, SiteHeader } from "./public";
 import { HeroCalculator } from "./landing/Banknote";
 import Showcase from "./landing/Showcase";
+import Tour from "./landing/Tour";
 import { PERSONALITY_ICONS, TOOL_ICONS } from "./icons";
 
 // "Money" in some of the languages the coach speaks.
@@ -156,7 +156,14 @@ function SectionHeading({ title, children, className }) {
   );
 }
 
+// Eight calculators for the landing page, picked for where the visitor is.
+const FEATURED_TOOLS = {
+  INR: ["sip-calculator", "income-tax-calculator", "emi-calculator", "fd-calculator", "ppf-calculator", "debt-payoff-calculator", "retirement-calculator", "budget-planner"],
+  USD: ["sip-calculator", "compound-interest-calculator", "emi-calculator", "debt-payoff-calculator", "goal-planner", "retirement-calculator", "emergency-fund-calculator", "budget-planner"],
+};
+
 function ToolsGrid({ currency }) {
+  const featured = (FEATURED_TOOLS[currency] ?? FEATURED_TOOLS.USD).map((slug) => TOOLS.find((t) => t.slug === slug)).filter(Boolean);
   return (
     <section id="tools" className="scroll-mt-8 border-y border-ink-100 bg-white">
       <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
@@ -165,11 +172,11 @@ function ToolsGrid({ currency }) {
             Work out the numbers behind every money decision, then learn what they mean.
           </SectionHeading>
           <Link to="/tools" className="btn btn-secondary shrink-0">
-            See all calculators
+            See all {TOOLS.length} calculators
           </Link>
         </div>
         <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {TOOLS.map((tool) => {
+          {featured.map((tool) => {
             const Icon = TOOL_ICONS[tool.slug];
             return (
               <Link
@@ -182,7 +189,7 @@ function ToolsGrid({ currency }) {
                 </span>
                 <span className="mt-5 text-[18px] font-semibold text-ink">{tool.name}</span>
                 <span className="mt-1.5 text-[15px] leading-relaxed text-ink-600">{tool.short}</span>
-                <span className="figures mt-4 border-t border-ink-100 pt-3 text-[14px] leading-relaxed text-ink-500">{toolExample(tool.slug, currency)}</span>
+                <span className="figures mt-4 border-t border-ink-100 pt-3 text-[14px] leading-relaxed text-ink-500">{toolExample(tool.slug, toolCurrency(tool, currency))}</span>
               </Link>
             );
           })}
@@ -238,8 +245,8 @@ function LessonsSection() {
     <section id="lessons" className="mx-auto max-w-7xl scroll-mt-8 px-5 py-20 sm:px-8 lg:py-28">
       <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <SectionHeading title="Start learning now. No account needed.">
-          Eleven lessons, from what a share is to how retirement accounts work. Each has a two-minute summary and a three-question
-          quiz.
+          {LESSONS.length} interactive lessons, from your first budget to valuing a company. Each has worked examples, hands-on
+          calculators, practice questions and a short quiz.
         </SectionHeading>
         <div className="flex items-center gap-4 rounded-panel border border-ink-100 bg-white p-4 pr-6">
           <Ring value={completed.length / LESSONS.length} size={56} tone="lavender" label={`${completed.length} of ${LESSONS.length} lessons done`}>
@@ -260,7 +267,7 @@ function LessonsSection() {
             <h3 className="text-[26px]">{level}</h3>
             <p className="mt-1.5 text-[15px] leading-relaxed text-ink-500">{LEVEL_INFO[level]}</p>
             <ul className="mt-5 divide-y divide-ink-100 border-t border-ink-100">
-              {LESSONS.filter((l) => l.level === level).map((lesson) => (
+              {COURSE.filter((l) => l.level === level).slice(0, 6).map((lesson) => (
                 <li key={lesson.id}>
                   <Link to={`/learn/${lesson.slug}`} className="group flex items-center gap-3 py-3.5">
                     <span
@@ -277,6 +284,9 @@ function LessonsSection() {
                 </li>
               ))}
             </ul>
+            <Link to={`/learn#level-${level}`} className="mt-4 inline-flex items-center gap-1 text-[15px] font-semibold text-lavender-dark hover:underline">
+              All {COURSE.filter((l) => l.level === level).length} {level.toLowerCase()} lessons <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
         ))}
       </div>
@@ -338,22 +348,9 @@ function Story() {
   );
 }
 
-function Video() {
-  return (
-    <section id="how" className="mx-auto max-w-5xl px-5 py-20 sm:px-8 lg:py-24">
-      <SectionHeading title="See Finfluent in action">
-        A short walkthrough, from setting up your profile to your first action plan.
-      </SectionHeading>
-      <video controls preload="metadata" src={`${videoSample}#t=1`} className="mt-10 w-full rounded-panel border border-ink-100 bg-ink shadow-float">
-        Your browser can’t play this video.
-      </video>
-    </section>
-  );
-}
-
 function Faq() {
   return (
-    <section id="faq" className="scroll-mt-8 border-t border-ink-100 bg-white">
+    <section id="faq" className="scroll-mt-8">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[1fr_1.4fr] lg:py-28">
         <SectionHeading title="Questions people ask">
           Something else on your mind?{" "}
@@ -424,11 +421,11 @@ export default function Home() {
             <Showcase currency={currency} />
           </div>
         </section>
+        <Tour />
         <ToolsGrid currency={currency} />
         <PersonalityBand />
         <LessonsSection />
         <Story />
-        <Video />
         <Faq />
         <FinalCta />
       </main>

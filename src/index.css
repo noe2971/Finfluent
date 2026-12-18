@@ -167,6 +167,34 @@
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-semibold leading-none;
   }
 
+  /* Jargon: a word with its meaning on hover, focus or tap (ui/Term.jsx). */
+  .jargon {
+    @apply inline cursor-help rounded-[3px] text-left underline decoration-lavender-dark/60 decoration-dotted decoration-[1.5px] underline-offset-[3px] transition-colors hover:bg-lavender-tint hover:decoration-lavender-dark focus-visible:bg-lavender-tint focus-visible:outline-none;
+    font: inherit;
+    color: inherit;
+  }
+  .jargon[aria-expanded="true"] {
+    @apply bg-lavender-tint decoration-lavender-dark;
+  }
+  .jargon-card {
+    @apply fixed z-[70] block w-[min(320px,calc(100vw-16px))] rounded-control border border-ink-100 bg-white px-4 py-3.5 text-left font-sans text-[15px] font-normal not-italic tracking-normal shadow-lift;
+    animation: jargon-in 0.14s ease-out;
+  }
+  @keyframes jargon-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--jargon-shift, 4px));
+    }
+  }
+  .jargon-card[data-side="top"] {
+    --jargon-shift: -4px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .jargon-card {
+      animation: none;
+    }
+  }
+
   /* AI-written text (markdown) */
   .ai-prose {
     @apply text-[15.5px] leading-relaxed text-ink-800;
@@ -385,5 +413,20 @@
   }
   50% {
     transform: scale(1.08) rotate(2deg);
+  }
+}
+/* A rubber stamp landing on a message in the scam spotter. */
+@keyframes stamp {
+  0% {
+    transform: rotate(var(--tilt, -8deg)) scale(1.6);
+    opacity: 0;
+  }
+  70% {
+    transform: rotate(var(--tilt, -8deg)) scale(0.96);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--tilt, -8deg)) scale(1);
+    opacity: 1;
   }
 }

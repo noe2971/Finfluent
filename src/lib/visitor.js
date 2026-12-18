@@ -11,6 +11,7 @@ const KEYS = {
   quiz: "finfluent.quizScores",
   personality: "finfluent.personality",
   currency: "finfluent.currency",
+  scams: "finfluent.scamSpotter",
 };
 
 function read(key, fallback) {
@@ -47,6 +48,10 @@ export function saveVisitorQuizScore(lessonId, score) {
 }
 export function saveVisitorPersonality(result) {
   write(KEYS.personality, result);
+}
+export const visitorScams = () => read(KEYS.scams, null);
+export function saveVisitorScams(record) {
+  write(KEYS.scams, record);
 }
 
 /** The visitor's chosen display currency (rupees or dollars on public pages). */
@@ -98,5 +103,8 @@ export function mergeVisitorProgress(profile) {
 
   const personality = visitorPersonality();
   if (personality?.type && !profile?.personality?.type) patch.personality = personality;
+
+  const scams = visitorScams();
+  if (Number.isFinite(scams?.best) && scams.best > (Number(profile?.scamSpotter?.best) || -1)) patch.scamSpotter = scams;
   return patch;
 }

@@ -38,7 +38,10 @@ export function ask(prompt, { system, ...options } = {}) {
 /** A short, user-facing message for a failed AI request. */
 export function aiErrorMessage(error) {
   const status = error?.response?.status;
+  const code = error?.response?.data?.error?.code || error?.response?.data?.error?.type;
   if (status === 401 || status === 500) return "The AI service isn't configured right now. Please try again later.";
+  // Out of credit is not "busy": waiting won't help until the account is topped up.
+  if (status === 429 && /quota|credit|billing/i.test(String(code))) return "The AI coach is switched off for now. Everything else still works; try the AI again later.";
   if (status === 429) return "The AI is busy right now. Please wait a moment and try again.";
   return "We couldn't reach the AI just now. Please try again.";
 }

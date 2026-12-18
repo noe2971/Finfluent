@@ -1,19 +1,22 @@
-// Lesson pages. /learn lists every lesson for visitors; /learn/:slug gives a
-// two-minute summary of the key ideas, a link to the full reading and a
+// Lesson pages. /learn lists every lesson for visitors; /learn/:slug is the
+// full interactive lesson: explanations with jargon explained on hover,
+// worked examples, calculators, practice questions, key takeaways and a
 // three-question quiz. Members earn XP; visitors' progress stays in the browser.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, ExternalLink, MessageCircle, RotateCcw, Trophy, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, ExternalLink, MessageCircle, RotateCcw, Trophy, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { useSession } from "../lib/session";
 import { useRewards } from "../lib/rewards";
-import { LESSONS, LEVELS, LEVEL_INFO, cleanCompleted, lessonBySlug } from "../lib/lessons";
-import { LESSON_CONTENT } from "../lib/lessonContent";
+import { COURSE, LESSONS, LEVELS, LEVEL_INFO, cleanCompleted, lessonBySlug, loadLessonBody, neighbours } from "../lib/lessons";
+import { QUIZZES } from "../lib/quizzes";
 import { QUIZ_PASS, XP, quizScores as profileQuizScores } from "../lib/progress";
 import { usePageMeta } from "../lib/meta";
 import { saveVisitorLessons, saveVisitorQuizScore, visitorLessons, visitorQuizScores } from "../lib/visitor";
-import { cx, ProgressBar, Ring } from "../ui";
+import { cx, Notice, ProgressBar, Ring, Skeleton } from "../ui";
+import { Block } from "./lesson/Blocks";
+import { prepareLesson } from "./lesson/prepare";
 
 /** Completed lessons and best quiz scores, from the profile or this browser. */
 function useLearning() {
@@ -38,7 +41,7 @@ export function LearnHub() {
   const done = new Set(completed);
   usePageMeta({
     title: "Free money lessons",
-    description: "Eleven free lessons on investing, from what a share is to index funds, gold, crypto and retirement, each with a quiz.",
+    description: `${LESSONS.length} free interactive lessons on money: budgeting, credit, investing, tax, funds, valuing companies and more, each with a quiz.`,
     path: "/learn",
   });
   return (
@@ -47,7 +50,7 @@ export function LearnHub() {
         <div>
           <h1 className="text-[40px] font-bold leading-[1.05] tracking-[-0.02em] sm:text-[52px]">Lessons</h1>
           <p className="mt-3 max-w-prose text-[18px] leading-relaxed text-ink-600">
-            Each lesson has a two-minute summary, a link to the full reading and a three-question quiz.
+            {LESSONS.length} free lessons, from your first budget to valuing a company. Each one has worked examples, hands-on calculators, practice questions and a short quiz.
           </p>
         </div>
         <div className="flex items-center gap-4 rounded-panel border border-ink-100 bg-white p-4 pr-6">
@@ -64,13 +67,13 @@ export function LearnHub() {
       </header>
       <div className="mt-10 space-y-12">
         {LEVELS.map((level) => (
-          <section key={level} aria-labelledby={`level-${level}`}>
-            <h2 id={`level-${level}`} className="text-[28px]">
+          <section key={level} id={`level-${level}`} aria-labelledby={`level-${level}-title`} className="scroll-mt-8">
+            <h2 id={`level-${level}-title`} className="text-[28px]">
               {level}
             </h2>
             <p className="mt-1 text-[16px] text-ink-500">{LEVEL_INFO[level]}</p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {LESSONS.filter((l) => l.level === level).map((lesson) => (
+              {COURSE.filter((l) => l.level === level).map((lesson) => (
                 <LessonCard key={lesson.id} lesson={lesson} done={done.has(lesson.id)} score={scores[lesson.id]} />
               ))}
             </div>
@@ -112,7 +115,7 @@ export function LessonCard({ lesson, done, score }) {
 /* --------------------------------------------------------------- quiz */
 
 function Quiz({ lesson, best, onFinish, member }) {
-  const questions = LESSON_CONTENT[lesson.id].quiz;
+  const questions = QUIZZES[lesson.id];
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState(null);
   const [answers, setAnswers] = useState([]);
@@ -170,7 +173,7 @@ function Quiz({ lesson, best, onFinish, member }) {
             ? member
               ? `This lesson counts as finished. Your best score is ${Math.max(best ?? 0, score)}/3.`
               : "This lesson is marked as finished in this browser."
-            : `Get ${QUIZ_PASS} of 3 right to finish the lesson. Skim the key ideas above, then try again.`}
+            : `Get ${QUIZ_PASS} of 3 right to finish the lesson. Skim the key takeaways above, then try again.`}
         </p>
         {!member && (
           <div className="mx-auto mt-6 max-w-md rounded-panel bg-lavender-tint p-5 text-left">
@@ -265,30 +268,112 @@ function Quiz({ lesson, best, onFinish, member }) {
 
 /* --------------------------------------------------------- lesson page */
 
+/** The reader's currency for examples: their profile's, or a guess from the browser. */
+function useLessonCurrency() {
+  const { profile } = useSession();
+  if (profile?.currency) return profile.currency;
+  const lang = typeof navigator !== "undefined" ? navigator.language || "" : "";
+  return /-IN$/i.test(lang) ? "INR" : "USD";
+}
+
+/** How far through the article the reader has scrolled, from 0 to 1. */
+function useReadingProgress(ref, ready) {
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (!ready) return undefined;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const el = ref.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const total = rect.height - window.innerHeight * 0.6;
+      setProgress(Math.min(1, Math.max(0, -rect.top / Math.max(1, total))));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [ref, ready]);
+  return progress;
+}
+
+/** The section currently on screen, for the table of contents. */
+function useActiveSection(ids) {
+  const [active, setActive] = useState(null);
+  useEffect(() => {
+    if (!ids.length) return undefined;
+    const els = ids.map((id) => document.getElementById(id)).filter(Boolean);
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActive(visible[0].target.id);
+      },
+      { rootMargin: "-15% 0px -70% 0px" }
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [ids]);
+  return active;
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
 export function LessonPage() {
   const { slug } = useParams();
   const lesson = lessonBySlug(slug);
   const { user, getProfile } = useSession();
   const { reward } = useRewards();
   const { member, completed, scores, refreshLocal } = useLearning();
+  const currency = useLessonCurrency();
   const [busy, setBusy] = useState(false);
-  const content = lesson ? LESSON_CONTENT[lesson.id] : null;
+  const [loaded, setLoaded] = useState({ id: null, body: null, failed: false });
+  const article = useRef(null);
 
   usePageMeta({
     title: lesson ? `${lesson.title}: a free lesson` : "Lesson",
-    description: lesson ? `${lesson.description} A two-minute summary and a three-question quiz.` : undefined,
+    description: lesson ? `${lesson.description} An interactive lesson with examples, calculators and a quiz.` : undefined,
     path: `/learn/${slug}`,
   });
 
-  const siblings = useMemo(() => {
-    if (!lesson) return {};
-    return { prev: LESSONS[lesson.id - 1] ?? null, next: LESSONS[lesson.id + 1] ?? null };
+  useEffect(() => {
+    if (!lesson) return undefined;
+    let live = true;
+    loadLessonBody(lesson)
+      .then((body) => live && setLoaded({ id: lesson.id, body, failed: !body }))
+      .catch(() => live && setLoaded({ id: lesson.id, body: null, failed: true }));
+    return () => {
+      live = false;
+    };
   }, [lesson]);
 
-  if (!lesson || !content) return <Navigate to={user ? "/lessons" : "/learn"} replace />;
+  const body = loaded.id === lesson?.id ? loaded.body : null;
+  const failed = loaded.id === lesson?.id && loaded.failed;
+  const prepared = useMemo(() => (body ? prepareLesson(body) : null), [body]);
+  const quiz = lesson ? QUIZZES[lesson.id] : null;
+  const ids = useMemo(() => (prepared ? [...prepared.sections.map((s) => s.id), "takeaways", ...(quiz ? ["quiz"] : [])] : []), [prepared, quiz]);
+  const active = useActiveSection(ids);
+  const progress = useReadingProgress(article, !!prepared);
+  const { prev, next } = useMemo(() => (lesson ? neighbours(lesson) : {}), [lesson]);
+
+  if (!lesson) return <Navigate to={user ? "/lessons" : "/learn"} replace />;
 
   const done = completed.includes(lesson.id);
   const best = scores[lesson.id];
+  const position = COURSE.findIndex((l) => l.id === lesson.id) + 1;
 
   const finishQuiz = async (score) => {
     if (!member) {
@@ -319,8 +404,8 @@ export function LessonPage() {
 
   const toggleDone = async () => {
     if (!member) {
-      const ids = visitorLessons();
-      saveVisitorLessons(done ? ids.filter((x) => x !== lesson.id) : [...ids, lesson.id]);
+      const list = visitorLessons();
+      saveVisitorLessons(done ? list.filter((x) => x !== lesson.id) : [...list, lesson.id]);
       refreshLocal();
       return;
     }
@@ -340,99 +425,182 @@ export function LessonPage() {
   };
 
   const coachQ = `Explain ${lesson.title.toLowerCase()} simply, with an example.`;
-  const levelLessons = LESSONS.filter((l) => l.level === lesson.level);
+  const levelLessons = COURSE.filter((l) => l.level === lesson.level);
   const levelDone = levelLessons.filter((l) => completed.includes(l.id)).length;
+  const toc = prepared
+    ? [...prepared.sections.map((s) => ({ id: s.id, title: s.title })), { id: "takeaways", title: "Key takeaways" }, ...(quiz ? [{ id: "quiz", title: "Quiz" }] : [])]
+    : [];
 
   return (
     <Frame>
+      <div className="fixed inset-x-0 top-0 z-50 h-[3px]" aria-hidden="true">
+        <div className="h-full origin-left bg-lavender transition-transform duration-150" style={{ transform: `scaleX(${progress})` }} />
+      </div>
+
       <nav aria-label="Breadcrumb" className="mb-6 text-[15px] text-ink-500">
         <Link to={member ? "/lessons" : "/learn"} className="font-medium hover:text-ink">
           Lessons
         </Link>
         <span aria-hidden="true"> / </span>
-        <span className="text-ink-700">{lesson.level}</span>
+        <Link to={`${member ? "/lessons" : "/learn"}#level-${lesson.level}`} className="hover:text-ink">
+          {lesson.level}
+        </Link>
       </nav>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
-        <article className="min-w-0">
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <article ref={article} className="min-w-0">
           <header>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[15px] text-ink-500">
               <span className="tag bg-lavender-tint text-lavender-dark">{lesson.level}</span>
-              <span className="figures text-[15px] text-ink-500">{lesson.minutes} to read in full</span>
+              <span className="figures">
+                Lesson {position} of {COURSE.length}
+              </span>
+              <span className="figures">{lesson.minutes} read</span>
               {done && (
                 <span className="tag bg-note-tint text-note-dark">
                   <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" /> Finished
                 </span>
               )}
             </div>
-            <h1 className="mt-4 text-[38px] font-bold leading-[1.05] tracking-[-0.02em] sm:text-[50px]">{lesson.title}</h1>
-            <p className="mt-3 max-w-prose text-[18px] leading-relaxed text-ink-600">{lesson.description}</p>
+            <h1 className="mt-4 max-w-[20ch] text-[38px] font-bold leading-[1.05] tracking-[-0.02em] sm:text-[52px]">{lesson.title}</h1>
+            <p className="mt-4 max-w-[60ch] text-[19px] leading-relaxed text-ink-600">{lesson.description}</p>
           </header>
 
-          <section aria-labelledby="ideas" className="mt-10">
-            <h2 id="ideas" className="text-[26px]">
-              The key ideas
-            </h2>
-            <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-              {content.ideas.map((idea) => (
-                <li key={idea.title} className="rounded-panel border border-ink-100 bg-white p-5">
-                  <p className="flex items-start gap-2.5 text-[17px] font-semibold leading-snug">
-                    <span className="mt-2 h-2 w-2 shrink-0 rotate-45 bg-lavender" aria-hidden="true" />
-                    {idea.title}
-                  </p>
-                  <p className="mt-2 pl-[18px] text-[15.5px] leading-relaxed text-ink-700">{idea.body}</p>
-                </li>
+          {failed ? (
+            <Notice tone="error" className="mt-10">
+              This lesson didn’t load. Check your connection and refresh the page.
+            </Notice>
+          ) : !prepared ? (
+            <div className="mt-10 space-y-4" aria-busy="true" aria-label="Loading the lesson">
+              <Skeleton className="h-6 w-3/4" />
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-11/12" />
+              <Skeleton className="mt-8 h-8 w-1/2" />
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-40 w-full rounded-panel" />
+            </div>
+          ) : (
+            <>
+              <p className="mt-10 max-w-[64ch] border-l-[3px] border-lavender pl-5 text-[20px] leading-[1.65] text-ink-800">{prepared.intro}</p>
+
+              {prepared.sections.map((section, i) => (
+                <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className="mt-14 scroll-mt-8">
+                  <h2 id={`${section.id}-title`} className="flex items-baseline gap-3 text-[28px] leading-tight sm:text-[32px]">
+                    <span className="figures text-[18px] font-semibold text-lavender-dark">{i + 1}</span>
+                    {section.title}
+                  </h2>
+                  <div className="mt-5">
+                    {section.blocks.map((b, j) => (
+                      <Block key={j} b={b} currency={currency} />
+                    ))}
+                  </div>
+                </section>
               ))}
-            </ul>
-          </section>
 
-          <section aria-labelledby="quiz" className="mt-10">
-            <div className="flex items-end justify-between gap-4">
-              <h2 id="quiz" className="text-[26px]">
-                Check what you learned
+              <section id="takeaways" aria-labelledby="takeaways-title" className="mt-14 scroll-mt-8 rounded-panel bg-ink p-6 text-paper sm:p-8">
+                <h2 id="takeaways-title" className="text-[26px] text-paper">
+                  Key takeaways
+                </h2>
+                <ul className="mt-5 space-y-3">
+                  {prepared.takeaways.map((t, i) => (
+                    <li key={i} className="flex gap-3 text-[16.5px] leading-relaxed text-ink-100 [&_.jargon]:text-paper [&_strong]:text-paper">
+                      <Check className="mt-1 h-4 w-4 shrink-0 text-lavender-light" strokeWidth={3} aria-hidden="true" />
+                      <span>{t}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          )}
+
+          {quiz && (
+            <section id="quiz" aria-labelledby="quiz-title" className="mt-14 scroll-mt-8">
+              <div className="flex items-end justify-between gap-4">
+                <h2 id="quiz-title" className="text-[28px]">
+                  Check what you learned
+                </h2>
+                {best !== undefined && <span className="text-[15px] text-ink-500">Best score: {best}/3</span>}
+              </div>
+              <p className="mt-1 text-[15.5px] text-ink-600">
+                Get {QUIZ_PASS} of 3 right to finish the lesson{member ? ` and earn ${XP.lesson} XP` : ""}.
+              </p>
+              <div className="panel mt-5 overflow-hidden border-lavender/25">
+                <Quiz key={lesson.id} lesson={lesson} best={best} onFinish={finishQuiz} member={member} />
+              </div>
+            </section>
+          )}
+
+          {prepared?.sources.length > 0 && (
+            <section aria-labelledby="reading-title" className="mt-12">
+              <h2 id="reading-title" className="font-sans text-[18px] font-semibold tracking-normal">
+                Further reading
               </h2>
-              {best !== undefined && <span className="text-[15px] text-ink-500">Best score: {best}/3</span>}
-            </div>
-            <div className="panel mt-5 overflow-hidden border-lavender/25">
-              <Quiz key={lesson.id} lesson={lesson} best={best} onFinish={finishQuiz} member={member} />
-            </div>
-          </section>
+              <ul className="mt-3 divide-y divide-ink-100 rounded-panel border border-ink-100 bg-white">
+                {prepared.sources.map((s) => (
+                  <li key={s.url}>
+                    <a href={s.url} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-3 px-5 py-3.5 hover:bg-ink-50/60">
+                      <BookOpen className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-ink group-hover:text-lavender-dark">{s.label}</span>
+                        <span className="block text-[13.5px] text-ink-500">{hostOf(s.url)}</span>
+                      </span>
+                      <ExternalLink className="h-4 w-4 shrink-0 text-ink-400" aria-label="Opens in a new tab" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-          <nav aria-label="More lessons" className="mt-10 grid gap-3 sm:grid-cols-2">
-            {siblings.prev ? (
-              <Link to={`/learn/${siblings.prev.slug}`} className="panel group flex items-center gap-3 p-5 hover:border-ink-200">
+          <nav aria-label="More lessons" className="mt-12 grid gap-3 sm:grid-cols-2">
+            {prev ? (
+              <Link to={`/learn/${prev.slug}`} className="panel group flex items-center gap-3 p-5 hover:border-ink-200">
                 <ArrowLeft className="h-5 w-5 shrink-0 text-ink-400 group-hover:text-ink" aria-hidden="true" />
                 <span>
                   <span className="block text-[14px] text-ink-500">Previous</span>
-                  <span className="block font-semibold">{siblings.prev.title}</span>
+                  <span className="block font-semibold">{prev.title}</span>
                 </span>
               </Link>
             ) : (
               <span />
             )}
-            {siblings.next && (
-              <Link to={`/learn/${siblings.next.slug}`} className="panel group flex items-center justify-end gap-3 p-5 text-right hover:border-ink-200">
+            {next && (
+              <Link to={`/learn/${next.slug}`} className="panel group flex items-center justify-end gap-3 border-lavender/30 bg-lavender-tint/40 p-5 text-right hover:border-lavender">
                 <span>
                   <span className="block text-[14px] text-ink-500">Next lesson</span>
-                  <span className="block font-semibold">{siblings.next.title}</span>
+                  <span className="block font-semibold">{next.title}</span>
                 </span>
-                <ArrowRight className="h-5 w-5 shrink-0 text-ink-400 group-hover:text-ink" aria-hidden="true" />
+                <ArrowRight className="h-5 w-5 shrink-0 text-lavender-dark transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </Link>
             )}
           </nav>
         </article>
 
-        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-          <div className="panel p-5">
-            <p className="font-semibold">Go deeper</p>
-            <p className="mt-1 text-[15px] leading-relaxed text-ink-600">The full lesson is a {lesson.minutes} read on {lesson.source}.</p>
-            <a href={lesson.link} target="_blank" rel="noopener noreferrer" className="btn btn-secondary mt-4 w-full">
-              Read the full lesson <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </a>
-            <button type="button" onClick={toggleDone} disabled={busy} className={cx("btn mt-2 w-full", done ? "btn-ghost" : "btn-money")}>
-              {done ? "Mark as not finished" : "Mark as finished"}
-            </button>
-          </div>
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
+          {toc.length > 0 && (
+            <nav aria-label="In this lesson" className="hidden rounded-panel border border-ink-100 bg-white p-5 lg:block">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold">In this lesson</p>
+                <span className="figures text-[13px] text-ink-500">{Math.round(progress * 100)}%</span>
+              </div>
+              <ol className="mt-3 space-y-0.5 border-l border-ink-100">
+                {toc.map((t) => (
+                  <li key={t.id}>
+                    <a
+                      href={`#${t.id}`}
+                      aria-current={active === t.id ? "location" : undefined}
+                      className={cx(
+                        "-ml-px block border-l-2 py-1.5 pl-3 text-[14.5px] leading-snug transition-colors",
+                        active === t.id ? "border-lavender-dark font-semibold text-ink" : "border-transparent text-ink-500 hover:text-ink"
+                      )}
+                    >
+                      {t.title}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )}
           <div className="panel p-5">
             <p className="font-semibold">{lesson.level} track</p>
             <div className="mt-3 flex items-center gap-3">
@@ -441,9 +609,10 @@ export function LessonPage() {
                 {levelDone}/{levelLessons.length}
               </span>
             </div>
-            <p className="mt-3 text-[14.5px] leading-relaxed text-ink-600">
-              Finish every {lesson.level.toLowerCase()} lesson and pass its quiz to earn a certificate.
-            </p>
+            <p className="mt-3 text-[14.5px] leading-relaxed text-ink-600">Pass every {lesson.level.toLowerCase()} quiz to earn the certificate.</p>
+            <button type="button" onClick={toggleDone} disabled={busy} className={cx("btn btn-sm mt-4 w-full", done ? "btn-ghost" : "btn-secondary")}>
+              {done ? "Mark as not finished" : "Mark as finished"}
+            </button>
           </div>
           <Link
             to={member ? `/chatbot?q=${encodeURIComponent(coachQ)}` : "/login"}

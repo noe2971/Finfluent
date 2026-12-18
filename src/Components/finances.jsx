@@ -110,7 +110,7 @@ function TrendPanel({ expenses, budget, month, currency, keyFor, onPick }) {
   );
 }
 
-function BudgetPanel({ budget, spent, currency, onSave, label, isCurrent }) {
+function BudgetPanel({ budget, spent, currency, onSave, label, isCurrent, categories = [] }) {
   const [editing, setEditing] = useState(!(budget > 0));
   const [value, setValue] = useState(budget > 0 ? String(budget) : "");
   const [busy, setBusy] = useState(false);
@@ -197,6 +197,27 @@ function BudgetPanel({ budget, spent, currency, onSave, label, isCurrent }) {
             </div>
           </dl>
           {isCurrent && <DailyAllowance left={left} currency={currency} />}
+          {categories.length > 0 && (
+            <div className="mt-6">
+              <p className="text-[14px] font-semibold text-ink-600">Biggest spends in {label}</p>
+              <ul className="mt-2.5 space-y-2.5">
+                {categories.slice(0, 3).map((c) => (
+                  <li key={c.name} className="text-[14.5px]">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} aria-hidden="true" />
+                        {c.name}
+                      </span>
+                      <span className="figures font-semibold">{formatMoney(c.value, currency)}</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-50">
+                      <div className="h-full rounded-full" style={{ width: `${Math.max(4, (c.value / Math.max(spent, 1)) * 100)}%`, background: c.color }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="mt-auto pt-6 text-[14.5px] text-ink-500">
             Not sure what your budget should be? Try the{" "}
             <Link to="/tools/budget-planner" className="font-semibold text-lavender-dark underline-offset-4 hover:underline">
@@ -454,7 +475,15 @@ export default function Finances() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
-        <BudgetPanel budget={budget} spent={spent} currency={currency} label={label} isCurrent={month === currentKey} onSave={(n) => updateProfile({ budget: n })} />
+        <BudgetPanel
+          budget={budget}
+          spent={spent}
+          currency={currency}
+          label={label}
+          isCurrent={month === currentKey}
+          categories={byCategory}
+          onSave={(n) => updateProfile({ budget: n })}
+        />
         <AddExpense currency={currency} onAdd={addExpense} picks={picks} />
       </div>
 

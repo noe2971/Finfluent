@@ -16,6 +16,7 @@ import {
   PartyPopper,
   PieChart,
   Receipt,
+  ShieldAlert,
   ShieldCheck,
   Target,
   Trophy,
@@ -45,6 +46,7 @@ export const BADGE_ICONS = {
   "safety-net": ShieldCheck,
   "first-trade": ArrowLeftRight,
   diversified: PieChart,
+  "scam-spotter": ShieldAlert,
   "self-aware": Fingerprint,
   "all-about-you": UserRoundCheck,
 };

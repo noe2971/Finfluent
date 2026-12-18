@@ -1,4 +1,6 @@
-// Stocks and ETFs offered on the research pages.
+// Stocks and ETFs offered on the research pages. For ETFs, `tracks` is the
+// index or asset a fund follows and `fee` its yearly expense ratio in percent
+// where it is well established (check the fund's factsheet for the latest).
 //
 // `symbol` is what users see and what Firestore stores (savedStocks,
 // savedETFs, investmentAnalysis ids). `dataSymbol` is what the market-data
@@ -31,30 +33,30 @@ export const STOCKS = [
 ];
 
 export const ETFS = [
-  { symbol: "SPY", name: "SPDR S&P 500 ETF Trust", exchange: "NYSE", currency: "USD", blurb: "500 large US companies" },
-  { symbol: "VOO", name: "Vanguard S&P 500 ETF", exchange: "NYSE", currency: "USD", blurb: "500 large US companies, very low fee" },
-  { symbol: "IVV", name: "iShares Core S&P 500 ETF", exchange: "NYSE", currency: "USD", blurb: "500 large US companies" },
-  { symbol: "VTI", name: "Vanguard Total Stock Market ETF", exchange: "NYSE", currency: "USD", blurb: "Almost every US-listed company" },
-  { symbol: "QQQ", name: "Invesco QQQ Trust", exchange: "NASDAQ", currency: "USD", blurb: "Nasdaq-100, tech-heavy" },
-  { symbol: "VUG", name: "Vanguard Growth ETF", exchange: "NYSE", currency: "USD", blurb: "Fast-growing US companies" },
-  { symbol: "VTV", name: "Vanguard Value ETF", exchange: "NYSE", currency: "USD", blurb: "Established, lower-priced US companies" },
-  { symbol: "VIG", name: "Vanguard Dividend Appreciation ETF", exchange: "NYSE", currency: "USD", blurb: "Companies that keep raising dividends" },
-  { symbol: "VXUS", name: "Vanguard Total International Stock ETF", exchange: "NASDAQ", currency: "USD", blurb: "Companies outside the US" },
-  { symbol: "VEA", name: "Vanguard FTSE Developed Markets ETF", exchange: "NYSE", currency: "USD", blurb: "Europe, Japan and other developed markets" },
-  { symbol: "IEFA", name: "iShares Core MSCI EAFE ETF", exchange: "NYSE", currency: "USD", blurb: "Developed markets outside North America" },
-  { symbol: "VWO", name: "Vanguard FTSE Emerging Markets ETF", exchange: "NYSE", currency: "USD", blurb: "China, India, Brazil and more" },
-  { symbol: "IEMG", name: "iShares Core MSCI Emerging Markets ETF", exchange: "NYSE", currency: "USD", blurb: "Emerging-market companies" },
-  { symbol: "BND", name: "Vanguard Total Bond Market ETF", exchange: "NASDAQ", currency: "USD", blurb: "US government and company bonds" },
-  { symbol: "AGG", name: "iShares Core U.S. Aggregate Bond ETF", exchange: "NYSE", currency: "USD", blurb: "Broad US bond market" },
-  { symbol: "GLD", name: "SPDR Gold Shares", exchange: "NYSE", currency: "USD", blurb: "Physical gold" },
-  { symbol: "IWF", name: "iShares Russell 1000 Growth ETF", exchange: "NYSE", currency: "USD", blurb: "Large US growth companies" },
-  { symbol: "IJH", name: "iShares Core S&P Mid-Cap ETF", exchange: "NYSE", currency: "USD", blurb: "400 mid-sized US companies" },
-  { symbol: "IJR", name: "iShares Core S&P Small-Cap ETF", exchange: "NYSE", currency: "USD", blurb: "600 small US companies" },
-  { symbol: "VO", name: "Vanguard Mid-Cap ETF", exchange: "NYSE", currency: "USD", blurb: "Mid-sized US companies" },
-  { symbol: "VGT", name: "Vanguard Information Technology ETF", exchange: "NYSE", currency: "USD", blurb: "US technology sector" },
-  { symbol: "RSP", name: "Invesco S&P 500 Equal Weight ETF", exchange: "NYSE", currency: "USD", blurb: "S&P 500 with every company weighted equally" },
-  { symbol: "NIFTYBEES", dataSymbol: "NIFTYBEES.BSE", name: "Nippon India ETF Nifty 50 BeES", exchange: "BSE", currency: "INR", blurb: "India's 50 largest companies" },
-  { symbol: "GOLDBEES", dataSymbol: "GOLDBEES.BSE", name: "Nippon India ETF Gold BeES", exchange: "BSE", currency: "INR", blurb: "Gold, priced in rupees" },
+  { symbol: "SPY", name: "SPDR S&P 500 ETF Trust", exchange: "NYSE", currency: "USD", blurb: "500 large US companies", tracks: "S&P 500", fee: 0.0945 },
+  { symbol: "VOO", name: "Vanguard S&P 500 ETF", exchange: "NYSE", currency: "USD", blurb: "500 large US companies, very low fee", tracks: "S&P 500", fee: 0.03 },
+  { symbol: "IVV", name: "iShares Core S&P 500 ETF", exchange: "NYSE", currency: "USD", blurb: "500 large US companies", tracks: "S&P 500", fee: 0.03 },
+  { symbol: "VTI", name: "Vanguard Total Stock Market ETF", exchange: "NYSE", currency: "USD", blurb: "Almost every US-listed company", tracks: "CRSP US Total Market", fee: 0.03 },
+  { symbol: "QQQ", name: "Invesco QQQ Trust", exchange: "NASDAQ", currency: "USD", blurb: "Nasdaq-100, tech-heavy", tracks: "Nasdaq-100" },
+  { symbol: "VUG", name: "Vanguard Growth ETF", exchange: "NYSE", currency: "USD", blurb: "Fast-growing US companies", tracks: "CRSP US Large Cap Growth", fee: 0.04 },
+  { symbol: "VTV", name: "Vanguard Value ETF", exchange: "NYSE", currency: "USD", blurb: "Established, lower-priced US companies", tracks: "CRSP US Large Cap Value", fee: 0.04 },
+  { symbol: "VIG", name: "Vanguard Dividend Appreciation ETF", exchange: "NYSE", currency: "USD", blurb: "Companies that keep raising dividends", tracks: "S&P U.S. Dividend Growers", fee: 0.05 },
+  { symbol: "VXUS", name: "Vanguard Total International Stock ETF", exchange: "NASDAQ", currency: "USD", blurb: "Companies outside the US", tracks: "FTSE Global All Cap ex US" },
+  { symbol: "VEA", name: "Vanguard FTSE Developed Markets ETF", exchange: "NYSE", currency: "USD", blurb: "Europe, Japan and other developed markets", tracks: "FTSE Developed All Cap ex US" },
+  { symbol: "IEFA", name: "iShares Core MSCI EAFE ETF", exchange: "NYSE", currency: "USD", blurb: "Developed markets outside North America", tracks: "MSCI EAFE IMI" },
+  { symbol: "VWO", name: "Vanguard FTSE Emerging Markets ETF", exchange: "NYSE", currency: "USD", blurb: "China, India, Brazil and more", tracks: "FTSE Emerging Markets All Cap China A" },
+  { symbol: "IEMG", name: "iShares Core MSCI Emerging Markets ETF", exchange: "NYSE", currency: "USD", blurb: "Emerging-market companies", tracks: "MSCI Emerging Markets IMI" },
+  { symbol: "BND", name: "Vanguard Total Bond Market ETF", exchange: "NASDAQ", currency: "USD", blurb: "US government and company bonds", tracks: "Bloomberg US Aggregate Float Adjusted", fee: 0.03 },
+  { symbol: "AGG", name: "iShares Core U.S. Aggregate Bond ETF", exchange: "NYSE", currency: "USD", blurb: "Broad US bond market", tracks: "Bloomberg US Aggregate Bond", fee: 0.03 },
+  { symbol: "GLD", name: "SPDR Gold Shares", exchange: "NYSE", currency: "USD", blurb: "Physical gold", tracks: "Price of gold bullion", fee: 0.4 },
+  { symbol: "IWF", name: "iShares Russell 1000 Growth ETF", exchange: "NYSE", currency: "USD", blurb: "Large US growth companies", tracks: "Russell 1000 Growth" },
+  { symbol: "IJH", name: "iShares Core S&P Mid-Cap ETF", exchange: "NYSE", currency: "USD", blurb: "400 mid-sized US companies", tracks: "S&P MidCap 400" },
+  { symbol: "IJR", name: "iShares Core S&P Small-Cap ETF", exchange: "NYSE", currency: "USD", blurb: "600 small US companies", tracks: "S&P SmallCap 600" },
+  { symbol: "VO", name: "Vanguard Mid-Cap ETF", exchange: "NYSE", currency: "USD", blurb: "Mid-sized US companies", tracks: "CRSP US Mid Cap" },
+  { symbol: "VGT", name: "Vanguard Information Technology ETF", exchange: "NYSE", currency: "USD", blurb: "US technology sector", tracks: "MSCI US IMI Information Technology" },
+  { symbol: "RSP", name: "Invesco S&P 500 Equal Weight ETF", exchange: "NYSE", currency: "USD", blurb: "S&P 500 with every company weighted equally", tracks: "S&P 500 Equal Weight", fee: 0.2 },
+  { symbol: "NIFTYBEES", dataSymbol: "NIFTYBEES.BSE", name: "Nippon India ETF Nifty 50 BeES", exchange: "BSE", currency: "INR", blurb: "India's 50 largest companies", tracks: "Nifty 50" },
+  { symbol: "GOLDBEES", dataSymbol: "GOLDBEES.BSE", name: "Nippon India ETF Gold BeES", exchange: "BSE", currency: "INR", blurb: "Gold, priced in rupees", tracks: "Domestic price of gold" },
 ];
 
 const KNOWN = new Map([...STOCKS, ...ETFS].map((a) => [a.symbol, a]));

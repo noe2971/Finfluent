@@ -1,21 +1,30 @@
 // Research: the shared page behind Stocks and ETFs.
-// A watchlist on the left; on the right, the price history, what the numbers
-// mean, a plain-English brief from the AI coach, and ideas worth studying.
+// A watchlist that can find any US or Indian listing on the left; on the
+// right, the live price and history, then tabs for the key numbers, the full
+// financial breakdown, what analysts say, and the news, with a plain-English
+// brief from the AI coach that explains the real figures.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { Bookmark, BookmarkCheck, ExternalLink, MessageCircle, RefreshCw, Search, Sparkles, TrendingUp, X } from "lucide-react";
+import { MessageCircle, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "react-toastify";
 import { db } from "../config/firebase";
 import { useSession } from "../lib/session";
 import { ask, aiErrorMessage } from "../lib/ai";
-import { formatDate, formatMoney } from "../lib/format";
+import { formatDate } from "../lib/format";
 import { profileForAI } from "../lib/money";
-import { ETFS, STOCKS, assetFor, dataSymbolFor, researchSite, researchUrl } from "../lib/assets";
-import { getMarketData, MARKET_ERRORS, priceSummary } from "../lib/market";
-import { AiText, Change, cx, EducationalNote, Notice, PageHeader, Panel, PanelTitle, Skeleton, Spinner } from "../ui";
+import { ETFS, STOCKS, assetFor, dataSymbolFor } from "../lib/assets";
+import { getCompany } from "../lib/market";
+import { factsForAI } from "../lib/metrics";
+import { AiText, cx, EducationalNote, Notice, PageHeader, Panel, PanelTitle, Skeleton, Spinner } from "../ui";
+import Watchlist from "./research/Watchlist";
+import PriceSection from "./research/Price";
+import useQuote from "./research/useQuote";
+import { Financials, KeyStats } from "./research/Breakdown";
+import Street from "./research/Street";
+import News from "./research/News";
+import { displayName, rememberName } from "./research/names";
 
 const KINDS = {
   stock: {
@@ -25,7 +34,7 @@ const KINDS = {
     list: STOCKS,
     savedField: "savedStocks",
     ideasField: "stockRecommendations",
-    description: "A share is a small piece of one company. Pick a company to see how its price has moved and what drives it.",
+    description: "A share is a small piece of one company. Search any US or Indian company to see its live price, its numbers explained, what analysts say and the latest news.",
     fallback: { USD: "AAPL", INR: "RELIANCE" },
   },
   etf: {
@@ -35,18 +44,19 @@ const KINDS = {
     list: ETFS,
     savedField: "savedETFs",
     ideasField: "etfRecommendations",
-    description: "An ETF is one fund that holds many investments at once. Pick a fund to see what it tracks and how it has moved.",
+    description: "An ETF is one fund that holds many investments at once. Search any fund to see what it tracks, what it costs and how it has moved.",
     fallback: { USD: "VOO", INR: "NIFTYBEES" },
   },
 };
 
-const BRIEF_VERSION = 2;
+const BRIEF_VERSION = 3;
 const TICKER = /^[A-Z0-9.-]{1,24}$/;
 
 // ---------------------------------------------------------------- prompts
 
-function briefPrompt(asset, kind) {
+function briefPrompt(asset, kind, facts) {
   const where = asset.exchange ? `, listed on ${asset.exchange}` : "";
+  const data = facts ? `\n\nLatest figures (use them, and explain what they mean in plain words): ${facts}.` : "";
   const sections =
     kind === "etf"
       ? `## What this fund holds
@@ -56,6 +66,7 @@ function briefPrompt(asset, kind) {
 ## Questions to ask before investing`
       : `## What the company does
 ## How it makes money
+## What the numbers say (use the latest figures if given; explain each one simply)
 ## What tends to move the share price
 ## Risks to know
 ## Questions to ask before investing`;
@@ -64,7 +75,7 @@ function briefPrompt(asset, kind) {
 Use these sections, each a "## " heading with one to three short bullet points:
 ${sections}
 
-Keep it under 220 words. This is for learning: do not say whether to buy or sell, and do not predict the price.`;
+Keep it under 260 words. This is for learning: do not say whether to buy or sell, do not call it cheap or expensive, and do not predict the price.${data}`;
 }
 
 function ideasPrompt(profile, currency, config) {
@@ -86,300 +97,19 @@ function parseIdeas(text, symbols) {
     .slice(0, 5);
 }
 
-// ---------------------------------------------------------------- watchlist
-
-function Watchlist({ config, kind, selected, saved, onSelect, onAdd, onRemove, adding }) {
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const match = (a) => !q || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q);
-
-  const yours = saved.map((s) => assetFor(s)).filter(match);
-  const us = config.list.filter((a) => a.exchange !== "BSE" && match(a));
-  const india = config.list.filter((a) => a.exchange === "BSE" && match(a));
-  const nothing = q && !yours.length && !us.length && !india.length;
-
-  const submit = (e) => {
-    e.preventDefault();
-    if (!q) return;
-    const first = [...yours, ...us, ...india][0];
-    if (first) {
-      onSelect(first.symbol);
-      setQuery("");
-    } else {
-      onAdd(query.trim()).then((ok) => ok && setQuery(""));
-    }
-  };
-
-  const group = (title, assets, removable) =>
-    assets.length > 0 && (
-      <div className="py-2">
-        <p className="px-4 pb-1 pt-2 text-[13px] font-semibold text-ink-400">{title}</p>
-        <ul>
-          {assets.map((a) => {
-            const active = a.symbol === selected;
-            return (
-              <li key={`${title}-${a.symbol}`} className="group relative">
-                <button
-                  type="button"
-                  onClick={() => onSelect(a.symbol)}
-                  aria-current={active ? "true" : undefined}
-                  className={cx(
-                    "flex w-full items-baseline gap-3 px-4 py-2 text-left transition-colors",
-                    active ? "bg-ink text-paper" : "hover:bg-ink-50"
-                  )}
-                >
-                  <span className="figures min-w-[3.75rem] shrink-0 text-sm font-semibold">{a.symbol.replace(/\.BSE$/i, "")}</span>
-                  <span className={cx("min-w-0 truncate text-sm", active ? "text-ink-200" : "text-ink-500", removable && "pr-6")}>
-                    {a.custom ? a.blurb : a.name}
-                  </span>
-                </button>
-                {removable && (
-                  <button
-                    type="button"
-                    onClick={() => onRemove(a.symbol)}
-                    aria-label={`Remove ${a.symbol} from your list`}
-                    className={cx(
-                      "absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md opacity-0 transition-opacity focus:opacity-100 group-hover:opacity-100",
-                      active ? "text-ink-200 hover:bg-ink-700" : "text-ink-400 hover:bg-ink-100 hover:text-ink"
-                    )}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    );
-
-  return (
-    <Panel className="overflow-hidden">
-      <form onSubmit={submit} className="border-b border-ink-100 p-3">
-        <label htmlFor={`find-${kind}`} className="sr-only">
-          Search or add a {config.noun}
-        </label>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" aria-hidden="true" />
-          <input
-            id={`find-${kind}`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={kind === "etf" ? "Search or add, e.g. SCHD" : "Search or add, e.g. Netflix"}
-            className="field pl-9"
-            autoComplete="off"
-          />
-        </div>
-        {nothing && (
-          <button type="submit" className="btn btn-secondary btn-sm mt-2 w-full" disabled={adding}>
-            {adding ? <Spinner /> : null}
-            {adding ? "Looking it up…" : `Find and add “${query.trim()}”`}
-          </button>
-        )}
-      </form>
-      <div className="scrollbar-thin max-h-[300px] overflow-y-auto lg:max-h-[calc(100vh-220px)]">
-        {group("Your list", yours, true)}
-        {group("United States", us)}
-        {group("India", india)}
-        {nothing && !adding && (
-          <p className="px-4 py-6 text-sm text-ink-500">
-            Not in the list. Press Enter to look it up and add it to your list.
-          </p>
-        )}
-      </div>
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------- price
-
-function PriceTooltip({ active, payload, currency }) {
-  if (!active || !payload?.length) return null;
-  const p = payload[0].payload;
-  return (
-    <div className="rounded-control border border-ink-100 bg-white px-3 py-2 text-sm shadow-lift">
-      <p className="text-ink-500">{formatDate(p.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</p>
-      <p className="figures font-semibold">{formatMoney(p.close, currency, { decimals: 2 })}</p>
-    </div>
-  );
-}
-
-function PriceChart({ series, currency, up }) {
-  const color = up ? "#16775A" : "#C0394F";
-  const tick = (v) =>
-    new Intl.NumberFormat(currency === "INR" ? "en-IN" : undefined, { maximumFractionDigits: v < 10 ? 2 : v < 1000 ? 1 : 0 }).format(v);
-  return (
-    <div className="h-[260px] sm:h-[300px]" role="img" aria-label={`Closing prices since ${formatDate(series[0].date)}`}>
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={series} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id={`fill-${up ? "up" : "down"}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.16} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} stroke="#E5E4EC" />
-          <XAxis
-            dataKey="date"
-            tickFormatter={(d) => formatDate(d, { day: "numeric", month: "short" })}
-            tick={{ fontSize: 12, fill: "#86839E" }}
-            axisLine={false}
-            tickLine={false}
-            minTickGap={48}
-          />
-          <YAxis
-            orientation="right"
-            domain={["auto", "auto"]}
-            tickFormatter={tick}
-            tick={{ fontSize: 12, fill: "#86839E" }}
-            axisLine={false}
-            tickLine={false}
-            width={60}
-          />
-          <Tooltip content={<PriceTooltip currency={currency} />} cursor={{ stroke: "#B4B2C5", strokeDasharray: "3 3" }} />
-          <Area type="monotone" dataKey="close" stroke={color} strokeWidth={2} fill={`url(#fill-${up ? "up" : "down"})`} dot={false} activeDot={{ r: 4 }} animationDuration={700} />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-function Reading({ label, value, children }) {
-  return (
-    <div className="bg-white p-5 sm:p-6">
-      <dt className="text-sm font-semibold text-ink-700">{label}</dt>
-      <dd className="figures mt-2 text-[22px] font-semibold leading-tight">{value}</dd>
-      <dd className="mt-2 text-sm leading-relaxed text-ink-500">{children}</dd>
-    </div>
-  );
-}
-
-function Readings({ summary, currency }) {
-  const vol = summary.volatility;
-  const calm = vol < 15 ? "calm" : vol < 30 ? "moderate" : vol < 45 ? "bumpy" : "very bumpy";
-  return (
-    <dl className="grid gap-px border-t border-ink-100 bg-ink-100 sm:grid-cols-2">
-      <Reading label="Change over the period" value={<Change value={summary.periodChangePct} decimals={1} />}>
-        How far the price has moved since {formatDate(summary.periodStart, { day: "numeric", month: "short" })}, about {summary.tradingDays} trading days.
-      </Reading>
-      <Reading
-        label="Price range"
-        value={
-          <span className="text-[17px]">
-            {formatMoney(summary.low, currency, { decimals: 2 })} to {formatMoney(summary.high, currency, { decimals: 2 })}
-          </span>
-        }
-      >
-        <span className="relative mb-3 mt-1 block h-1.5 rounded-full bg-ink-100" aria-hidden="true">
-          <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink shadow" style={{ left: `${summary.rangePosition * 100}%` }} />
-        </span>
-        The lowest and highest closing prices. The dot is where today&rsquo;s price sits.
-      </Reading>
-      <Reading label="Volatility" value={`${Math.round(vol)}% a year`}>
-        How widely the price tends to swing. This one is {calm}: broad index funds are usually around 15%, single companies 25–45%.
-      </Reading>
-      <Reading
-        label="Biggest one-day move"
-        value={
-          <>
-            <Change value={summary.biggestMove.pct} decimals={1} />
-            <span className="ml-2 text-base font-normal text-ink-500">on {formatDate(summary.biggestMove.date, { day: "numeric", month: "short" })}</span>
-          </>
-        }
-      >
-        Big one-day moves usually follow news such as results, deals or interest-rate changes.
-      </Reading>
-    </dl>
-  );
-}
-
-function PricePanel({ asset, kind, saved, onToggleSave }) {
-  const [state, setState] = useState({ loading: true, data: null });
-
-  useEffect(() => {
-    let live = true;
-    setState({ loading: true, data: null });
-    getMarketData(dataSymbolFor(asset)).then((data) => live && setState({ loading: false, data }));
-    return () => {
-      live = false;
-    };
-  }, [asset]);
-
-  const summary = useMemo(() => priceSummary(state.data?.series), [state.data]);
-  const error = state.data?.error;
-  const currency = asset.currency;
-
-  return (
-    <Panel className="overflow-hidden">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 p-6 sm:p-8">
-        <div className="min-w-0 flex-[1_1_16rem]">
-          <h2 className="text-[30px] leading-tight sm:text-[36px]">{asset.name}</h2>
-          <p className="mt-1 text-[15px] text-ink-500">
-            <span className="figures font-semibold text-ink-700">{asset.symbol.replace(/\.BSE$/i, "")}</span>
-            {asset.exchange && ` on ${asset.exchange}`}. {asset.blurb}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <button type="button" className="btn btn-secondary btn-sm whitespace-nowrap" onClick={onToggleSave} aria-pressed={saved}>
-            {saved ? <BookmarkCheck className="h-4 w-4 text-note" aria-hidden="true" /> : <Bookmark className="h-4 w-4" aria-hidden="true" />}
-            {saved ? "In your list" : "Add to your list"}
-          </button>
-          {!asset.custom && (
-            <Link to={`/practice?symbol=${encodeURIComponent(asset.symbol)}`} className="btn btn-secondary btn-sm whitespace-nowrap" title="Buy it with pretend money in your practice portfolio">
-              <TrendingUp className="h-4 w-4" aria-hidden="true" /> Practice buy
-            </Link>
-          )}
-          <a href={researchUrl(asset, kind)} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm whitespace-nowrap">
-            {researchSite(asset)} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        </div>
-      </div>
-
-      <div className="px-6 sm:px-8">
-        {state.loading ? (
-          <div aria-label="Loading prices">
-            <Skeleton className="h-10 w-48" />
-            <Skeleton className="mt-3 h-4 w-40" />
-            <Skeleton className="mb-8 mt-8 h-[220px] w-full" />
-          </div>
-        ) : summary ? (
-          <>
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <p className="numeral text-[44px]">{formatMoney(summary.price, currency, { decimals: 2 })}</p>
-              <p className="figures text-[15px]">
-                <Change value={summary.dayChangePct} />
-                <span className="ml-1.5 text-ink-500">on the day</span>
-              </p>
-            </div>
-            <p className="mt-2 text-sm text-ink-500">Closing price on {formatDate(summary.date)}. Prices update once a day.</p>
-            <div className="-mx-2 mb-2 mt-6 sm:mx-0">
-              <PriceChart series={state.data.series} currency={currency} up={summary.periodChangePct >= 0} />
-            </div>
-          </>
-        ) : (
-          <Notice tone={error === "limit" ? "warning" : "info"} className="mb-6">
-            {MARKET_ERRORS[error] || MARKET_ERRORS.unavailable}{" "}
-            {asset.custom && (error === "not_found" || error === "no_data") && "Check the ticker, or remove it from your list."}
-          </Notice>
-        )}
-      </div>
-
-      {summary && <Readings summary={summary} currency={currency} />}
-    </Panel>
-  );
-}
-
 // ---------------------------------------------------------------- AI brief
 
-function Brief({ asset, kind, uid }) {
+function Brief({ asset, kind, uid, facts, ready }) {
   const [state, setState] = useState({ loading: true, text: "", date: null, error: "" });
   const current = useRef(asset.symbol);
+  const factsRef = useRef(facts);
+  factsRef.current = facts;
 
   const write = useCallback(async () => {
     const symbol = asset.symbol;
     setState((s) => ({ ...s, loading: true, error: "" }));
     try {
-      const text = await ask(briefPrompt(asset, kind), { maxTokens: 700, temperature: 0.3 });
+      const text = await ask(briefPrompt(asset, kind, factsRef.current), { maxTokens: 800, temperature: 0.3 });
       const date = new Date();
       if (current.current === symbol) setState({ loading: false, text, date, error: "" });
       setDoc(doc(db, "investmentAnalysis", `${uid}_${symbol}`), { analysis: text, timestamp: date, version: BRIEF_VERSION }).catch(() => {});
@@ -392,6 +122,8 @@ function Brief({ asset, kind, uid }) {
     current.current = asset.symbol;
     let live = true;
     setState({ loading: true, text: "", date: null, error: "" });
+    // Wait for the company figures, so a new brief can explain them.
+    if (!ready) return;
     (async () => {
       try {
         const snap = await getDoc(doc(db, "investmentAnalysis", `${uid}_${asset.symbol}`));
@@ -409,10 +141,10 @@ function Brief({ asset, kind, uid }) {
     return () => {
       live = false;
     };
-  }, [asset.symbol, uid, write]);
+  }, [asset.symbol, uid, write, ready]);
 
   const askLink = `/chatbot?q=${encodeURIComponent(
-    kind === "etf" ? `Explain how the ${asset.name} ETF works, as if I'm new to investing.` : `Explain how ${asset.name} makes money, as if I'm new to investing.`
+    kind === "etf" ? `Explain how the ${asset.name} ETF works, as if I'm new to investing.` : `Explain how ${asset.name} makes money and what its key numbers mean, as if I'm new to investing.`
   )}`;
 
   return (
@@ -532,6 +264,70 @@ function Ideas({ config, profile, currency, updateProfile, onSelect, selected })
 
 // ---------------------------------------------------------------- page
 
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "financials", label: "Financials" },
+  { id: "analysts", label: "Analysts" },
+  { id: "news", label: "News" },
+];
+
+function Tabs({ tabs, value, onChange }) {
+  const refs = useRef({});
+  const onKey = (e, i) => {
+    const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const next = tabs[(i + dir + tabs.length) % tabs.length];
+    onChange(next.id);
+    refs.current[next.id]?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Research sections" className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto border-b border-ink-100 px-1">
+      {tabs.map((t, i) => {
+        const selected = t.id === value;
+        return (
+          <button
+            key={t.id}
+            ref={(el) => (refs.current[t.id] = el)}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-selected={selected}
+            aria-controls={`panel-${t.id}`}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            onKeyDown={(e) => onKey(e, i)}
+            className={cx(
+              "-mb-px shrink-0 border-b-2 px-4 py-3 text-[15px] font-semibold transition-colors",
+              selected ? "border-ink text-ink" : "border-transparent text-ink-500 hover:text-ink"
+            )}
+          >
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Company profile and ratios for the selected listing. */
+function useCompany(dataSymbol) {
+  const [state, setState] = useState({ symbol: null, data: null });
+  useEffect(() => {
+    let live = true;
+    setState({ symbol: dataSymbol, data: null });
+    getCompany(dataSymbol).then((data) => {
+      if (!live) return;
+      if (data?.profile?.name) rememberName(dataSymbol, data.profile.name);
+      setState({ symbol: dataSymbol, data });
+    });
+    return () => {
+      live = false;
+    };
+  }, [dataSymbol]);
+  return { company: state.symbol === dataSymbol ? state.data : null, loading: state.symbol !== dataSymbol || !state.data };
+}
+
 export default function Research({ kind }) {
   const config = KINDS[kind];
   const { user, profile, updateProfile } = useSession();
@@ -546,10 +342,21 @@ export default function Research({ kind }) {
 
   const requested = (params.get("symbol") || "").toUpperCase();
   const selected = TICKER.test(requested) ? requested : config.fallback[currency] || config.fallback.USD;
-  const asset = useMemo(() => assetFor(selected), [selected]);
+  const asset = useMemo(() => assetFor(selected, displayName(selected)), [selected]);
+  const dataSymbol = dataSymbolFor(asset);
   const isSaved = saved.includes(selected);
 
+  const { company, loading: companyLoading } = useCompany(dataSymbol);
+  const quote = useQuote(dataSymbol);
+  const liveQuote = quote && !quote.error ? quote : null;
+  const facts = useMemo(() => factsForAI(company && !company.error ? company : null, liveQuote, asset.currency), [company, liveQuote, asset.currency]);
+
+  const isFund = kind === "etf" || !!asset.tracks;
+  const tabs = isFund ? TABS.filter((t) => t.id === "overview" || t.id === "news") : TABS;
+  const tab = tabs.some((t) => t.id === params.get("tab")) ? params.get("tab") : "overview";
+
   const select = useCallback((symbol) => setParams({ symbol }, { replace: true }), [setParams]);
+  const setTab = (id) => setParams(id === "overview" ? { symbol: selected } : { symbol: selected, tab: id }, { replace: true });
 
   const saveList = (list) => updateProfile({ [config.savedField]: list });
 
@@ -564,16 +371,32 @@ export default function Research({ kind }) {
   const remove = async (symbol) => {
     try {
       await saveList(saved.filter((s) => s !== symbol));
-      toast.success(`${symbol} removed from your list`);
+      toast.success(`${symbol.replace(/\.BSE$/i, "")} removed from your list`);
     } catch {
       toast.error("Your list couldn't be saved. Try again.");
     }
   };
 
-  const add = async (query) => {
+  /** Add a ticker found by search, and open it. */
+  const addSymbol = async (symbol) => {
+    if (!TICKER.test(symbol)) return false;
     setAdding(true);
     try {
-      // Something typed in capitals, like SCHD, is taken as a ticker; anything else is looked up.
+      if (!saved.includes(symbol)) await saveList([...saved, symbol]);
+      select(symbol);
+      return true;
+    } catch {
+      toast.error("Your list couldn't be saved. Try again.");
+      return false;
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  /** Without a search service, ask the AI coach for the ticker instead. */
+  const addByName = async (query) => {
+    setAdding(true);
+    try {
       let symbol = query === query.toUpperCase() && TICKER.test(query) ? query : "";
       if (!symbol) {
         const reply = await ask(
@@ -600,25 +423,56 @@ export default function Research({ kind }) {
   return (
     <>
       <PageHeader title={config.title} description={config.description} />
-      <div className="grid items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:gap-8">
-        <aside className="lg:sticky lg:top-8">
+      <div className="grid items-start gap-6 lg:grid-cols-[270px_minmax(0,1fr)] xl:gap-8">
+        <aside className="space-y-6 lg:sticky lg:top-8">
           <Watchlist
             config={config}
             kind={kind}
             selected={selected}
             saved={saved}
             onSelect={select}
-            onAdd={add}
+            onAdd={addSymbol}
+            onFallbackAdd={addByName}
             onRemove={remove}
             adding={adding}
           />
-        </aside>
-        <div className="min-w-0 space-y-6">
-          <PricePanel asset={asset} kind={kind} saved={isSaved} onToggleSave={toggleSave} />
-          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-            {user && <Brief key={asset.symbol} asset={asset} kind={kind} uid={user.uid} />}
+          <div className="hidden lg:block">
             <Ideas config={config} profile={profile} currency={currency} updateProfile={updateProfile} onSelect={select} selected={selected} />
           </div>
+        </aside>
+        <div className="min-w-0 space-y-6">
+          <PriceSection key={dataSymbol} asset={asset} kind={kind} company={company && !company.error ? company : null} quote={quote} saved={isSaved} onToggleSave={toggleSave} />
+          <Tabs tabs={tabs} value={tab} onChange={setTab} />
+          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="space-y-6">
+            {tab === "overview" && (
+              <>
+                <KeyStats asset={asset} company={company && !company.error ? company : null} error={company?.error} quote={liveQuote} loading={companyLoading} />
+                {user && <Brief key={asset.symbol} asset={asset} kind={kind} uid={user.uid} facts={facts} ready={!companyLoading} />}
+                {!isFund && company && !company.error && (
+                  <p className="text-[14.5px] text-ink-500">
+                    See every ratio explained in{" "}
+                    <button type="button" className="font-semibold text-lavender-dark hover:text-ink" onClick={() => setTab("financials")}>
+                      Financials
+                    </button>
+                    , and what professional analysts think in{" "}
+                    <button type="button" className="font-semibold text-lavender-dark hover:text-ink" onClick={() => setTab("analysts")}>
+                      Analysts
+                    </button>
+                    .
+                  </p>
+                )}
+              </>
+            )}
+            {tab === "financials" && <Financials asset={asset} company={company} loading={companyLoading} />}
+            {tab === "analysts" && <Street asset={asset} company={company} loading={companyLoading} onSelect={select} />}
+            {tab === "news" && <News asset={asset} />}
+          </div>
+          <div className="lg:hidden">
+            <Ideas config={config} profile={profile} currency={currency} updateProfile={updateProfile} onSelect={select} selected={selected} />
+          </div>
+          <Notice tone="info">
+            Everything here is for learning. It isn’t a recommendation to buy or sell, and past prices don’t tell you future ones. <Link to="/learn/valuing-a-company" className="font-semibold underline underline-offset-2">Learn how to read these numbers</Link>.
+          </Notice>
         </div>
       </div>
     </>
